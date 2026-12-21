@@ -155,8 +155,8 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
 <main class="settings-hidden">
 <canvas id="tree" role="img" aria-label="Фрактальное дерево на координатной сетке"></canvas>
 <div id="drawing-area" aria-hidden="true"></div>
-<div class="weather" role="status"><strong id="weather-city">Прага</strong><span id="weather-status"> · Загружаю ветер…</span></div>
-<div class="oxygen" id="oxygen" aria-label="Расчётный чистый поток кислорода">
+<div class="weather" role="status" hidden><strong id="weather-city">Прага</strong><span id="weather-status"> · Загружаю ветер…</span></div>
+<div class="oxygen" id="oxygen" aria-label="Расчётный чистый поток кислорода" hidden>
   <span>O₂</span><strong id="oxygen-value">…</strong>
 </div>
 <div id="legacy-actions">
@@ -291,7 +291,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     ['cluster','Сгустки'],['alternate','Очерёдное'],['opposite','Супротивное'],['spiral','Спиральное'],['doubleRow','Двурядное'],
     ['whorl','Мутовка'],['rosette','Розетка'],
   ];
-  const defaults = {...Object.fromEntries(definitions.map(([key,,,,,value]) => [key,value])), seed:42,crown:"free",sides:6,windSource:"weather",foliageSeason:"auto",plantType:"tree",leafShape:"circle",leafArrangement:"cluster"};
+  const defaults = {...Object.fromEntries(definitions.map(([key,,,,,value]) => [key,value])), seed:42,crown:"free",sides:6,windSource:"weather",foliageSeason:"summer",plantType:"tree",leafShape:"circle",leafArrangement:"cluster"};
   const shapePreset = {
     plantType:"tree", age:35, plantHeight:100, depth:10, angle:21, ratio:77,
     asymmetry:35, stemDeviation:0, leader:0, exponent:2.8, thickness:12,
@@ -321,7 +321,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     values.plantType = plantTypes.some(([key]) => key === data?.plantType) ? data.plantType : defaults.plantType;
     values.crown = crownTypes.includes(crown) ? crown : defaults.crown;
     values.sides = Number.isInteger(data?.sides) ? Math.max(3,Math.min(12,data.sides)) : defaults.sides;
-    values.foliageSeason = data?.foliageSeason === 'summer' ? 'summer' : defaults.foliageSeason;
+    values.foliageSeason = data?.foliageSeason === 'auto' ? 'auto' : defaults.foliageSeason;
     values.leafShape = leafShapes.some(([key]) => key === data?.leafShape) ? data.leafShape : defaults.leafShape;
     values.leafArrangement = leafArrangements.some(([key]) => key === data?.leafArrangement) ? data.leafArrangement : defaults.leafArrangement;
     values.windDirection = windDirections.includes(data?.windDirection) ? data.windDirection : 270;
@@ -330,7 +330,9 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   }
   const scene = {...defaults,...shapePreset,stemDeviation:58,leafSpread:55,leafLengthVariation:65,wind:16,windSteadiness:62,flex:48,damping:39,gravity:100};
   const settingsKey = 'fractal-tree-fixed-scene';
-  let state = normalize({...scene,...read(settingsKey, {})});
+  const savedSettings = read(settingsKey, {});
+  // Migrate the previous calendar default once while keeping later explicit season choices.
+  let state = normalize({...scene,...savedSettings,foliageSeason:savedSettings.foliageSeasonRevision === 1 ? savedSettings.foliageSeason : defaults.foliageSeason});
   const canvas = byId('tree');
   const screenCtx = canvas.getContext('2d');
   const ctx = screenCtx;
@@ -2415,7 +2417,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     byId('wind-direction').disabled = state.windSource === 'weather';
     byId('wind').disabled = byId('windSteadiness').disabled = state.windSource === 'weather';
     byId('seed').textContent = String(state.seed);
-    write(settingsKey, state);
+    write(settingsKey, {...state,foliageSeasonRevision:1});
     publishUI();
     updateAnimation();
   }
