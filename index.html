@@ -160,7 +160,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   <span>O₂</span><strong id="oxygen-value">…</strong>
 </div>
 <div id="legacy-actions">
-<button id="shuffle" type="button">Новый вариант</button>
+<button id="shuffle" type="button" aria-label="Новый вариант" title="Новый вариант"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 14 4 4-4 4M2 7h3c6 0 8 11 14 11h3M18 2l4 4-4 4M2 17h3c6 0 8-11 14-11h3"/></svg></button>
 </div>
 <aside aria-label="Настройки дерева">
 <div id="legacy-settings">
@@ -1120,7 +1120,8 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
       const angle = state.leafArrangement === 'spiral'
         ? (tree[site.segmentIndex].id+site.ordinal)*2.399963229728653
         : (random(state.seed,site.id+38111)-.5)*.9;
-      return [{id:site.id,radius,lengthScale,opacity,color:seasonalColor(site),shape:state.leafShape,
+      const contour = Math.floor(random(state.seed,site.id+584231)*12);
+      return [{id:site.id,radius,lengthScale,opacity,color:seasonalColor(site),shape:state.leafShape,contour,
         arrangement:state.leafArrangement,angle,side,segmentIndex:site.segmentIndex,fraction:site.fraction}];
     });
     const limit = Math.floor(maxLeafShapes/leafLayouts[state.leafArrangement].length);
@@ -1319,16 +1320,20 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     }
 
     const baseWidth = line.lineWidth*(1.08+.08*random(state.seed,line.id+72542));
-    const startWidth = parent ? Math.min(baseWidth,branchTipWidth(parent)) : baseWidth;
+    const parentWidth = parent ? branchTipWidth(parent) : baseWidth;
+    const startWidth = Math.min(baseWidth,parentWidth);
     const endWidth = Math.min(startWidth,branchTipWidth(line));
+    // A short branch collar distributes the change in width over the base.
+    const collar = parent ? Math.max(0,Math.min(parentWidth*.88-startWidth,startWidth*.48)) : 0;
     const flare = parent ? 0 : line.lineWidth*.16;
     const irregularity = .035*line.lineWidth*(2*random(state.seed,line.id+72543)-1);
     const steps = Math.min(32,Math.max(4,2*Math.ceil(length/16)));
     const samples = Array.from({length:steps+1},(_,i) => {
       const t = i/steps;
       const point = sampleBranch(line,parent,t);
+      const collarFade = 1-smoothstep(t/Math.min(.65,Math.max(.2,parentWidth*2.5/Math.max(length,1))));
       const halfWidth = (startWidth+(endWidth-startWidth)*t+
-        flare*(1-t)**3+irregularity*Math.sin(Math.PI*t))/2;
+        collar*collarFade+flare*(1-t)**3+irregularity*Math.sin(Math.PI*t))/2;
       return {...point,halfWidth};
     });
     const start = samples[0], end = samples[samples.length-1];
@@ -1376,37 +1381,72 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     nextLeafFall = seconds + duration + 3.5 + Math.random() * 6;
   }
 
-  function makeLeafPath(shape) {
+  function makeLeafPath(shape,variant) {
     const path = new Path2D();
+    const detail = random(variant+31,183);
+    const asymmetry = (random(variant+31,971)-.5)*.14;
+    const nick = .035+.12*detail;
     switch (shape) {
       case 'lens':
         path.moveTo(-1,0);
-        path.quadraticCurveTo(0,-1.05,1,0);
-        path.quadraticCurveTo(0,1.05,-1,0);
+        path.bezierCurveTo(-.72,-.28,-.55,-.63+asymmetry,-.16,-.58+asymmetry);
+        path.quadraticCurveTo(-.02,-.62,.13,-.56+nick);
+        path.quadraticCurveTo(.26,-.63,.42,-.43);
+        path.bezierCurveTo(.71,-.26,.84,-.1,1,asymmetry*.5);
+        path.bezierCurveTo(.64,.3,.36,.68-asymmetry,.03,.59-asymmetry);
+        path.quadraticCurveTo(-.14,.64,-.28,.53-nick);
+        path.bezierCurveTo(-.62,.48,-.82,.23,-1,0);
         break;
       case 'drop':
         path.moveTo(1,0);
-        path.bezierCurveTo(.05,-.7,-.9,-.8,-.98,0);
-        path.bezierCurveTo(-.9,.8,.05,.7,1,0);
+        path.bezierCurveTo(.5,-.18,.17,-.58+asymmetry,-.2,-.61);
+        path.quadraticCurveTo(-.34,-.65,-.42,-.61+nick);
+        path.bezierCurveTo(-.77,-.72,-1,-.37,-.98,0);
+        path.bezierCurveTo(-.96,.54,-.54,.79-asymmetry,-.14,.57);
+        path.quadraticCurveTo(.26,.44+nick,1,0);
         break;
       case 'fan':
-        path.moveTo(-.85,0);
-        path.lineTo(.55,-.85);
-        path.quadraticCurveTo(1.25,0,.55,.85);
+        // Ginkgo: narrow petiole, broad fan with a split between two lobes.
+        path.moveTo(-.98,0);
+        path.bezierCurveTo(-.48,-.09,-.07,-.58,.22,-.84);
+        path.quadraticCurveTo(.42,-.99,.6,-.83+asymmetry);
+        path.quadraticCurveTo(.7,-.76,.67,-.68+nick*.3);
+        path.quadraticCurveTo(.96,-.69,.98,-.43);
+        path.quadraticCurveTo(1,-.19,.54-detail*.26,-.025);
+        path.quadraticCurveTo(1,.15,.98,.43+asymmetry);
+        path.quadraticCurveTo(.89,.68,.69,.68-nick*.35);
+        path.quadraticCurveTo(.58,.94,.31,.88);
+        path.bezierCurveTo(.01,.77,-.47,.11,-.98,0);
         break;
       case 'needle':
         path.moveTo(-1,0);
-        path.quadraticCurveTo(0,-.16,1,0);
-        path.quadraticCurveTo(0,.16,-1,0);
+        path.quadraticCurveTo(-.1,-.18,1,asymmetry*.35);
+        path.quadraticCurveTo(.15,.15-nick*.2,-1,0);
         break;
-      default:
-        path.arc(0,0,1,0,Math.PI*2);
+      default: {
+        const count = 16;
+        const points = Array.from({length:count},(_,i) => {
+          const angle = 2*Math.PI*i/count;
+          const bite = i === (variant+3)%count ? nick*1.4 : i === (variant+10)%count ? nick*.7 : 0;
+          const radius = .91+.09*random(variant+31,i+152)-bite;
+          const width = 1-.06*detail;
+          const tip = i === 0 ? .05 : 0;
+          return {x:Math.cos(angle)*(radius+tip),y:Math.sin(angle)*radius*width+asymmetry*Math.cos(angle)};
+        });
+        const start = midpoint(points[count-1],points[0]);
+        path.moveTo(start.x,start.y);
+        points.forEach((point,i) => {
+          const next = midpoint(point,points[(i+1)%count]);
+          path.quadraticCurveTo(point.x,point.y,next.x,next.y);
+        });
+      }
     }
     path.closePath();
     return path;
   }
 
-  const leafPaths = Object.fromEntries(leafShapes.map(([shape]) => [shape,makeLeafPath(shape)]));
+  const leafPaths = Object.fromEntries(leafShapes.map(([shape]) =>
+    [shape,Array.from({length:12},(_,variant) => makeLeafPath(shape,variant))]));
   const radialLeaves = (count,offset,scale) => Array.from({length:count},(_,i) => {
     const angle = 2*Math.PI*i/count;
     return {x:offset*Math.cos(angle),y:offset*Math.sin(angle),angle,scale};
@@ -1422,10 +1462,10 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   };
   const leafShapeAreas = {
     circle:Math.PI, lens:1.4, drop:1.65,
-    fan:1.58, needle:.213,
+    fan:1.42, needle:.213,
   };
   const leafShapeExtents = {
-    circle:[1,1], lens:[1,.525], drop:[1,.8], fan:[1,.85], needle:[1,.08],
+    circle:[1.05,1.05], lens:[1,.72], drop:[1,.8], fan:[1,.94], needle:[1,.1],
   };
   const leafLayoutAreas = Object.fromEntries(Object.entries(leafLayouts).map(([name,parts]) =>
     [name,parts.reduce((sum,part) => sum+part.scale**2,0)]));
@@ -1433,13 +1473,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   function drawLeaf(x,y,leaf,opacity) {
     ctx.fillStyle = leaf.color;
     ctx.globalAlpha = opacity;
-    if (leaf.shape === 'circle' && leaf.arrangement === 'cluster' && leaf.lengthScale === 1) {
-      ctx.beginPath();
-      ctx.arc(x,y,leaf.radius,0,Math.PI*2);
-      ctx.fill();
-      return;
-    }
-    const path = leafPaths[leaf.shape];
+    const path = leafPaths[leaf.shape][leaf.contour ?? 0];
     ctx.save();
     ctx.translate(x,y);
     ctx.rotate(leaf.angle);
@@ -1594,7 +1628,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
         const polygon = cells[index].polygon;
         const center = polygon.reduce(([sx,sy],[x,y]) => [sx+x,sy+y],[0,0])
           .map(sum => sum/polygon.length);
-        const angle = Math.PI * random(seed,81221+order);
+        const angle = (random(seed,81221+order)-.5)*Math.PI/2;
         return {polygon,center,cosine:Math.cos(angle),sine:Math.sin(angle)};
       });
       const originalAreas = cells.map(area);
@@ -1635,12 +1669,26 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
           cell.polygon.every((point,j) => other.polygon.every((otherPoint,k) =>
             !crosses(point,cell.polygon[(j+1)%cell.polygon.length],
               otherPoint,other.polygon[(k+1)%other.polygon.length])))));
+      // Check the resulting major axis, since the initial Voronoi shape can bias the stretch.
+      const horizontalElongation = ({polygon}) => {
+        const center = polygon.reduce(([sx,sy],[x,y]) => [sx+x,sy+y],[0,0])
+          .map(sum => sum/polygon.length);
+        let xx=0,yy=0,xy=0;
+        for (const [x,y] of polygon) {
+          const dx=x-center[0],dy=y-center[1];
+          xx+=dx*dx; yy+=dy*dy; xy+=dx*dy;
+        }
+        const spread=Math.hypot(xx-yy,2*xy);
+        const elongated=xx+yy+spread > 3.24*Math.max(1e-9,xx+yy-spread);
+        return !elongated || xx>=yy;
+      };
       let strength = stretch*.012;
       for (let attempt=0;attempt<16;attempt++) {
         const candidate = cells.map(cell => ({
           ...cell,polygon:cell.polygon.map(([x,y]) => moveVertex(x,y,strength)),
         }));
-        if (validAssembly(candidate) && Number.isFinite(stoneSurface(candidate).surface)) {
+        if (validAssembly(candidate) && selected.every(index=>horizontalElongation(candidate[index])) &&
+            Number.isFinite(stoneSurface(candidate).surface)) {
           cells = candidate;
           break;
         }
@@ -1662,7 +1710,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
       }
       const shade=shadeOffsets[(index*4+seed)%shadeOffsets.length];
       const color=(offset) => 'rgb('+baseChannels.map(channel => Math.max(0,Math.min(255,channel+shade+offset))).join(',')+')';
-      cell.gradient={start:[dx*from,dy*from],end:[dx*to,dy*to],light:color(9),dark:color(-22)};
+      cell.gradient={start:[dx*from,dy*from],end:[dx*to,dy*to],light:color(-7),dark:color(-37)};
     });
     const smallestLargeDiameter = 2*Math.sqrt(Math.min(...large.map(index => area(cells[index])))/Math.PI);
     const visibleCells=cells.map(cell=>({polygon:cell.renderContour || []}));
@@ -1909,23 +1957,27 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     ctx.save();
     ctx.translate(layout.x,layout.y);
     ctx.scale(layout.size,layout.size);
+    ctx.lineWidth = 1.25*pixelRatio/Math.max(.001,ctx.getTransform().a);
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#151515';
     for (const {polygon,renderContour,color,gradient} of layout.cells) {
       if (!polygon.length) continue;
       traceStonePolygon(renderContour || polygon);
-      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
       if (transition && gradient) {
         const shading=ctx.createLinearGradient(...transition.start,...transition.end);
         shading.addColorStop(0,transition.color);
         shading.addColorStop(.62,gradient.light);
         shading.addColorStop(1,gradient.dark);
-        ctx.fillStyle=shading;
+        ctx.strokeStyle=shading;
       } else if (gradient) {
         const shading=ctx.createLinearGradient(...gradient.start,...gradient.end);
         shading.addColorStop(0,gradient.light);
         shading.addColorStop(1,gradient.dark);
-        ctx.fillStyle=shading;
+        ctx.strokeStyle=shading;
       }
       ctx.fill();
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -2286,7 +2338,8 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     gradient.addColorStop(0,baseColor);
     gradient.addColorStop(1,topColor);
     ctx.strokeStyle = gradient;
-    if (attachedToRock) {
+    const vineOnTop = state.plantType === 'vine';
+    if (vineOnTop) {
       const branchColor = ctx.strokeStyle;
       drawSoil(rockLayout,segments,baseColor,topColor,plantBottom,crownTop);
       ctx.strokeStyle = branchColor;
@@ -2296,7 +2349,6 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
       if (!line.grown) continue;
       drawBranch(line,segments[line.parent],smoothing,noise);
     }
-    if (!attachedToRock) drawSoil(rockLayout,segments,baseColor,topColor,plantBottom,crownTop);
     for (const leaf of foliage) {
       if (!leaf) continue;
       const particle = cursorLeaves.get(leaf.id) || (fallingLeaf?.id === leaf.id ? fallingLeaf : null);
@@ -2307,6 +2359,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     drawFallingLeaf(seconds);
     for (const particle of cursorLeaves.values()) drawFallingLeaf(seconds,particle);
     ctx.globalAlpha = 1;
+    if (!vineOnTop) drawSoil(rockLayout,segments,baseColor,topColor,plantBottom,crownTop);
     drawFlock(seconds);
     drawClock(canvasCenter,now);
   }
@@ -2583,6 +2636,6 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
 })();
 </script>
 <link rel="stylesheet" href="./tree-controls.css?v=716881ed29">
-<script type="module" src="./tree-controls.js?v=188b31686f"></script>
+<script type="module" src="./tree-controls.js?v=1be1c71c3e"></script>
 </body>
 </html>
