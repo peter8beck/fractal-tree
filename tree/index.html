@@ -1,0 +1,2680 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fractal Tree Lab</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #151515;
+  --ink: #f5f5f5;
+  --muted: #bcbcbc;
+  --accent: #ededed;
+  --track: #626262;
+  font-family: system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+main {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(208px, 248px);
+  min-height: 100dvh;
+}
+#drawing-area { touch-action: none; }
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('./BarlowCondensed-Black.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 900;
+}
+canvas { position: absolute; inset: 0; z-index: -1; display: block; width: 100%; height: 100%; }
+.weather {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-width: calc(100% - 28px);
+  padding: 3px 5px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#plant-widgets {
+  position: absolute;
+  z-index: 2;
+  top: var(--widgets-y, 34px);
+  left: var(--widgets-x, calc(100% - 104px));
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.oxygen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: min(148px, calc(100vw - 48px));
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #078d52;
+  color: #fff;
+  white-space: nowrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.oxygen strong { color: #fff; font-weight: 600; }
+.weather strong { color: var(--ink); font-weight: 600; }
+aside {
+  align-self: center;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 18px;
+  padding: 44px 18px 24px 0;
+  min-width: 0;
+  max-height: 100dvh;
+  overflow-y: auto;
+}
+#legacy-settings { display: grid; gap: 18px; }
+.control select {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 4px 0 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--track);
+  border-radius: 4px;
+  color: inherit;
+  background: var(--bg);
+  font: inherit;
+}
+.control input:disabled { opacity: .45; cursor: default; }
+summary { font-size: 13px; font-weight: 650; cursor: pointer; padding-block: 4px; }
+details[open] summary { margin-bottom: 7px; }
+details section + section { margin-top: 12px; }
+h3 { font-size: 12px; margin: 0 0 5px; color: var(--muted); }
+.control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.control input {
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+input::-webkit-slider-runnable-track { height: 2px; background: var(--track); }
+input::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; margin-top: -3.5px; border-radius: 50%; background: var(--accent); }
+input::-moz-range-track { height: 2px; background: var(--track); }
+input::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--accent); }
+.wind-hint { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.value { font-variant-numeric: tabular-nums; color: var(--muted); }
+#legacy-settings button, #legacy-actions button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 4px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+#legacy-actions {
+  display: flex;
+}
+#legacy-actions button {
+  margin: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: #078d52;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+#legacy-actions button:hover { background: #087747; color: #fff; }
+#legacy-settings button:hover { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 540px) {
+  main { grid-template-columns: 1fr; grid-template-rows: minmax(250px, 52dvh) auto; }
+  aside { align-self: start; width: min(100%, 360px); max-height: none; margin-inline: auto; padding: 8px 20px 24px; }
+  .weather { top: calc(max(250px, 52dvh) - 30px); bottom: auto; }
+}
+@media (pointer: coarse) {
+  .control input, #legacy-settings button, #legacy-actions button { min-height: 28px; }
+}
+main.settings-hidden { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
+main.settings-hidden aside, main.settings-hidden #tree-ui-root { display: contents; }
+main.settings-hidden #legacy-settings, main.settings-hidden [data-slot="accordion"] { display: none; }
+main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
+</style>
+</head>
+<body>
+<main class="settings-hidden">
+<canvas id="tree" role="img" aria-label="Фрактальное дерево на координатной сетке"></canvas>
+<div id="drawing-area" aria-hidden="true"></div>
+<div class="weather" role="status" hidden><strong id="weather-city">Прага</strong><span id="weather-status"> · Загружаю ветер…</span></div>
+<div id="plant-widgets">
+<div class="oxygen" id="oxygen" aria-label="Расчётное выделение кислорода по площади листвы">
+  <span>O₂</span><strong id="oxygen-value">…</strong>
+</div>
+<div id="legacy-actions">
+<button id="shuffle" type="button" aria-label="Новый вариант" title="Новый вариант"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 14 4 4-4 4M2 7h3c6 0 8 11 14 11h3M18 2l4 4-4 4M2 17h3c6 0 8-11 14-11h3"/></svg></button>
+</div>
+<div id="shuffle-mount"></div>
+</div>
+<aside aria-label="Настройки дерева">
+<div id="legacy-settings">
+<details><summary>Форма</summary>
+<section>
+<div class="control"><span>Зерно</span><output class="value" id="seed"></output></div>
+<label class="control"><span>Тип растения</span><select id="plant-type">
+
+</select></label>
+<label class="control"><span>Форма кроны</span><select id="crown">
+<option value="free">Свободная</option>
+<option value="sphere">Шар</option>
+<option value="rectangle">Прямоугольник</option>
+<option value="polygon">Многоугольник</option>
+</select></label>
+<label class="control" id="sides-control" hidden><span>Число сторон</span><output class="value" id="sides-value" for="sides"></output><input type="range" id="sides" min="3" max="12" step="1"></label>
+<div id="geometry"></div>
+<div class="control"><button id="shape-preset" type="button">Применить сохранённую форму</button></div>
+</section>
+<section><h3>Шум</h3><div id="noise"></div></section>
+<section><h3>Линии ветвей</h3><div id="lines"></div></section>
+</details>
+<details open><summary>Листва</summary>
+<label class="control"><span>Форма листа</span><select id="leaf-shape"></select></label>
+<label class="control"><span>Расположение листьев</span><select id="leaf-arrangement"></select></label>
+<label class="control"><span>Сезон листвы</span><select id="foliage-season">
+<option value="auto">По календарю Праги</option>
+<option value="summer">Лето</option>
+</select></label>
+<div id="foliage"></div>
+</details>
+<details><summary>Почва</summary><div id="soil"></div></details>
+<details><summary>Возраст</summary><div id="growth"></div>
+<div class="control"><button id="play-growth" type="button">Показать рост</button></div>
+</details>
+<details><summary>Физика</summary>
+<label class="control"><span>Источник ветра</span><select id="wind-source">
+<option value="weather">Погода Праги</option>
+<option value="manual">Ручной</option>
+</select></label>
+<label class="control"><span>Откуда дует ветер</span><select id="wind-direction" aria-describedby="wind-projection">
+<option value="0">Север</option><option value="45">Северо-восток</option>
+<option value="90">Восток</option><option value="135">Юго-восток</option>
+<option value="180">Юг</option><option value="225">Юго-запад</option>
+<option value="270">Запад</option><option value="315">Северо-запад</option>
+</select><span class="wind-hint" id="wind-projection">На холсте восток справа, запад слева.</span></label>
+<div id="physics"></div><section><h3>Курсор</h3><div id="cursor"></div></section></details>
+</div>
+<div id="tree-ui-root" hidden></div>
+</aside>
+</main>
+<script>
+(() => {
+  const soilSizeLimit = 57;
+  const fields = {
+    growth: [
+      ['age','Возраст растения',1,120,1,35,' лет'],
+    ],
+    soil: [
+      ['soilSize','Размер почвы',5,soilSizeLimit,1,soilSizeLimit,'%'],
+      ['soilCells','Ячейки почвы',1,9,1,5,''],
+      ['soilDistortion','Искажение ячеек почвы',0,23,1,23,'%'],
+      ['soilStretch','Вытянутость ячеек',0,78,1,78,'%'],
+    ],
+    geometry: [
+      ['plantHeight','Высота ствола',30,110,1,100,'%'],
+      ['distortion','Искажение геометрии',0,100,1,24,'%'],
+      ['depth','Глубина',1,12,1,10,''],
+      ['angle','Угол ветвей',5,80,1,28,'°'],
+      ['ratio','Длина следующего порядка',50,85,1,71,'%'],
+      ['asymmetry','Асимметрия',0,35,1,8,'%'],
+      ['stemDeviation','Отклонение стволов',0,100,1,58,'%'],
+      ['leader','Выраженность главной оси',0,100,1,0,'%'],
+      ['exponent','Степень утолщения',1.2,3.5,.1,2,''],
+      ['thickness','Толщина ствола',2,24,1,10,''],
+    ],
+    noise: [
+      ['localNoise','Шум развилок',0,100,1,18,'%'],
+      ['crownNoise','Плавный шум кроны',0,100,1,22,'%'],
+    ],
+    physics: [
+      ['wind','Ветер',0,400,1,16,'%'],
+      ['windSteadiness','Постоянность ветра',0,100,1,76,'%'],
+      ['flex','Гибкость',0,100,1,44,'%'],
+      ['damping','Демпфирование',0,100,1.45,45,'%'],
+      ['gravity','Гравитация',0,100,1,22,'%'],
+    ],
+    cursor: [
+      ['cursorWind','Ветер от курсора',0,100,1,65,'%'],
+      ['cursorLight','Источник света',0,100,1,40,'%'],
+      ['cursorTouch','Прикосновение',0,100,1,70,'%'],
+      ['cursorShake','Стряхивание листвы',0,100,1,55,'%'],
+    ],
+    lines: [
+      ['smoothing','Сглаживание изломов',0,100,1,0,'%'],
+      ['lineNoise','Шум линии',0,100,1,0,'%'],
+    ],
+    foliage: [
+      ['leafLevels','Порядки с листвой',1,4,1,2,''],
+      ['leafSpread','Распределение вдоль ветви',0,100,1,55,'%'],
+      ['leafInternode','Междоузлие',4,100,1,15,' см'],
+      ['density','Плотность листвы',0,100,1,65,'%'],
+      ['leafClumps','Сгустки листвы',0,100,1,40,'%'],
+      ['leafSize','Размер листа',2,24,1,6,' px'],
+      ['leafSizeVariation','Разброс размеров',0,100,1,40,'%'],
+      ['leafLengthVariation','Разброс длины',0,100,1,65,'%'],
+    ],
+  };
+  const definitions = Object.values(fields).flat();
+  const windDirections = [0,45,90,135,180,225,270,315];
+  const crownTypes = ['free','sphere','rectangle','polygon'];
+  const plantTypes = [
+    ['tree','Дерево'],['shrub','Кустарник'],['hanging','Ампельное'],
+    ['vine','Лиана'],['creeping','Стелющееся'],['groundcover','Почвопокровное'],
+    ['rosette','Розеточное'],['fern','Папоротник'],['rhizome','Ризоматическое'],
+    ['cushion','Подушковидное'],
+  ];
+  const isRockPlant = type => ['hanging','vine','groundcover','rhizome','cushion'].includes(type);
+  const isClingingPlant = type => type === 'vine' || type === 'groundcover';
+  const hasDenseGrowth = type => ['creeping','cushion','rhizome'].includes(type);
+  const hasTreeGeometry = type => type === 'tree' || type === 'shrub' || type === 'rhizome';
+  const hasCrownGeometry = type => type === 'tree' || type === 'shrub';
+  const leafShapes = [
+    ['circle','Круг'],['lens','Линза'],['drop','Капля'],
+    ['fan','Веер'],['needle','Хвоя'],
+  ];
+  const leafArrangements = [
+    ['cluster','Сгустки'],['alternate','Очерёдное'],['opposite','Супротивное'],['spiral','Спиральное'],['doubleRow','Двурядное'],
+    ['whorl','Мутовка'],['rosette','Розетка'],
+  ];
+  const defaults = {...Object.fromEntries(definitions.map(([key,,,,,value]) => [key,value])), seed:42,crown:"free",sides:6,windSource:"weather",foliageSeason:"summer",plantType:"tree",leafShape:"circle",leafArrangement:"cluster"};
+  const shapePreset = {
+    plantType:"tree", age:35, plantHeight:100, depth:10, angle:21, ratio:77,
+    asymmetry:35, stemDeviation:0, leader:0, exponent:2.8, thickness:12,
+    localNoise:23, crownNoise:23, smoothing:77, lineNoise:20,
+    density:100, leafLevels:2, leafSpread:0, leafInternode:15, leafSize:8, leafClumps:0, leafSizeVariation:0, leafLengthVariation:0, seed:91, crown:"free",
+    leafShape:"circle", leafArrangement:"cluster",
+  };
+  const byId = id => document.getElementById(id);
+  const read = (key, fallback) => {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+    catch { return fallback; }
+  };
+  const write = (key, value) => {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch { return false; }
+  };
+  function normalize(data) {
+    const values = Object.fromEntries(definitions.map(([key,,min,max,step]) => {
+      const value = data?.[key];
+      return [key, Number.isFinite(value) ? Math.max(min, Math.min(max, Number((min + Math.round((value - min) / step) * step).toFixed(2)))) : defaults[key]];
+    }));
+    if (!Number.isFinite(data?.windSteadiness) && Number.isFinite(data?.gust)) {
+      values.windSteadiness = Math.max(0, Math.min(100, Math.round(100 - data.gust)));
+    }
+    values.seed = Number.isInteger(data?.seed) ? data.seed >>> 0 : defaults.seed;
+    const crown = data?.crown;
+    values.plantType = plantTypes.some(([key]) => key === data?.plantType) ? data.plantType : defaults.plantType;
+    values.crown = crownTypes.includes(crown) ? crown : defaults.crown;
+    values.sides = Number.isInteger(data?.sides) ? Math.max(3,Math.min(12,data.sides)) : defaults.sides;
+    values.foliageSeason = data?.foliageSeason === 'auto' ? 'auto' : defaults.foliageSeason;
+    values.leafShape = leafShapes.some(([key]) => key === data?.leafShape) ? data.leafShape : defaults.leafShape;
+    values.leafArrangement = leafArrangements.some(([key]) => key === data?.leafArrangement) ? data.leafArrangement : defaults.leafArrangement;
+    values.windDirection = windDirections.includes(data?.windDirection) ? data.windDirection : 270;
+    values.windSource = data?.windSource === 'manual' ? 'manual' : defaults.windSource;
+    return values;
+  }
+  const scene = {...defaults,...shapePreset,stemDeviation:58,leafSpread:55,leafLengthVariation:65,wind:16,windSteadiness:62,flex:48,damping:39,gravity:100};
+  const settingsKey = 'fractal-tree-fixed-scene';
+  const savedSettings = read(settingsKey, {});
+  // Migrate the previous calendar default once while keeping later explicit season choices.
+  let state = normalize({...scene,...savedSettings,foliageSeason:savedSettings.foliageSeasonRevision === 1 ? savedSettings.foliageSeason : defaults.foliageSeason});
+  const canvas = byId('tree');
+  const screenCtx = canvas.getContext('2d');
+  const ctx = screenCtx;
+  const gridCanvas = document.createElement('canvas');
+  const gridCtx = gridCanvas.getContext('2d');
+  const drawingArea = byId('drawing-area');
+  const number = new Intl.NumberFormat('ru-RU', {maximumFractionDigits:1});
+  const radians = Math.PI / 180;
+  let width = 0, height = 0, pixelRatio = 1;
+  const maxLeafShapes = 1400;
+  let flock = [], flockSeed = null, flockTime = null;
+  let tree = [];
+  let longestRoot = 0;
+  let plantSpan = 0;
+  let branchAreaFactor = 0;
+  let leafCoverageArea = 0;
+  let sceneFrame = null;
+  let leafSites = [];
+  let leaves = [];
+  let fallCandidates = [];
+  let fallingLeaf = null;
+  let nextLeafFall = 0;
+  const pointer = {x:0,y:0,vx:0,vy:0,active:false,pressed:false,time:0};
+  let cursorBends = [];
+  let cursorVelocities = [];
+  let cursorLeaves = new Map();
+  let cursorFrame = 0;
+  let nextShake = 0;
+
+  function movePointer(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX-rect.left, y = event.clientY-rect.top;
+    const time = performance.now()/1000;
+    const dt = Math.max(.016,time-pointer.time);
+    pointer.vx = pointer.active ? Math.max(-1600,Math.min(1600,(x-pointer.x)/dt)) : 0;
+    pointer.vy = pointer.active ? Math.max(-1600,Math.min(1600,(y-pointer.y)/dt)) : 0;
+    Object.assign(pointer,{x,y,time,active:true});
+    updateAnimation();
+  }
+
+  drawingArea.addEventListener('pointermove',movePointer);
+  drawingArea.addEventListener('pointerenter',movePointer);
+  drawingArea.addEventListener('pointerdown',event => {
+    pointer.pressed = true;
+    drawingArea.setPointerCapture(event.pointerId);
+    movePointer(event);
+  });
+  function releasePointer() {
+    pointer.pressed = false;
+    updateAnimation();
+  }
+  drawingArea.addEventListener('pointerup',releasePointer);
+  drawingArea.addEventListener('pointercancel',() => {
+    pointer.active = false;
+    releasePointer();
+  });
+  drawingArea.addEventListener('pointerleave',() => {
+    pointer.active = false;
+    releasePointer();
+  });
+
+  function random(seed, key) {
+    let bits = Math.imul(key ^ seed, 0x9e3779b1);
+    bits = Math.imul(bits ^ (bits >>> 16), 0x85ebca6b);
+    return ((bits ^ (bits >>> 13)) >>> 0) / 4294967296;
+  }
+
+  function favorsPlant(seed) {
+    return random(seed,92461) < .78;
+  }
+
+  function spatialNoise(x, y, seed) {
+    const column = Math.floor(x), row = Math.floor(y);
+    const smooth = t => t * t * (3 - 2 * t);
+    const lerp = (a,b,t) => a + (b-a) * t;
+    const sample = (i,j) => random(seed, Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) * 2 - 1;
+    const u = smooth(x - column), v = smooth(y - row);
+    return lerp(lerp(sample(column,row),sample(column+1,row),u),
+      lerp(sample(column,row+1),sample(column+1,row+1),u),v);
+  }
+
+  // Chapman–Richards curves normalized to the 35-year design.
+  function growthCurve(age, rate, shape) {
+    return (-Math.expm1(-rate * Math.max(0,age))) ** shape;
+  }
+
+  function relativeGrowth(age, rate, shape) {
+    return growthCurve(age,rate,shape) / growthCurve(defaults.age,rate,shape);
+  }
+
+  function matureDepth(settings) {
+    const ageOffset = Math.round(2 * Math.log2(settings.age / defaults.age));
+    const shrubOffset = settings.plantType === 'tree' ? 0 : 2;
+    const depthLimit = settings.plantType === 'tree' ? 11 :
+      settings.plantType === 'shrub' || settings.plantType === 'rhizome' ? 9 : 12;
+    return Math.max(1, Math.min(depthLimit, settings.depth + ageOffset - shrubOffset));
+  }
+
+  function makeTree(settings) {
+    const result = [];
+    const trunkGrowth = relativeGrowth(settings.age,.045,1.65);
+    const trunkLength = trunkGrowth * settings.plantHeight / 100;
+    const branchGrowth = relativeGrowth(settings.age,.038,1.35);
+    const branchDepth = matureDepth(settings);
+    const spread = settings.angle * radians;
+    const scale = settings.ratio / 100;
+    const leader = settings.leader / 100;
+
+    const local = settings.localNoise / 100;
+    const coherent = settings.crownNoise / 100;
+
+    function branch(x, y, angle, length, depth, phase, radius, id, parent) {
+      const endX = x + Math.sin(angle) * length;
+      const endY = y - Math.cos(angle) * length;
+      const tip = depth === branchDepth - 1;
+      const index = result.length;
+      result.push({x,y,endX,endY,radius,tip,id,parent,angle,length,depth,phase});
+      if (tip) return;
+
+      const drift = coherent * spatialNoise(endX * 1.7, (endY + trunkLength - 1) * 1.7, settings.seed);
+
+      const bias = settings.asymmetry / 100 * Math.sin(phase * 3.7);
+      const majorShare = .5 + .3 * leader;
+      const dominantSide = Math.sin(phase * 2.4) >= 0 ? -1 : 1;
+      for (const side of [-1, 1]) {
+        const dominant = side === dominantSide;
+        const childId = id * 2 + (side > 0 ? 1 : 0);
+        const jitter = local * (2 * random(settings.seed, childId) - 1);
+        const lengthJitter = local * (2 * random(settings.seed, childId + 16384) - 1);
+        const turn = side * spread * (1 - side * bias) * (dominant ? 1 - .92 * leader : 1)
+          + spread * (.55 * jitter + .65 * drift);
+        const shootAgeFactor = Math.exp(-.003 * (settings.age-defaults.age) * (depth/branchDepth) ** 2);
+        const childLength = (depth === 0 ? branchGrowth : length) * scale * shootAgeFactor *
+          (1 + side * bias / 2) * (dominant ? 1 : 1 - .5 * leader) * (1 + .28 * lengthJitter + .2 * drift);
+        // Radius shares sum in the chosen power, with conserved area at exponent 2.
+        const share = dominant ? majorShare : 1 - majorShare;
+        const childRadius = radius * share ** (1 / settings.exponent);
+        branch(endX, endY, angle + turn, childLength, depth + 1, phase + (side < 0 ? 1.17 : 2.34), childRadius, childId, index);
+      }
+    }
+
+    branch(0, 0, 0, trunkLength, 0, 0, 1, 1, -1);
+    return result;
+  }
+
+  function createCrownShape(segments, settings) {
+    if (settings.crown === 'free' || segments.length === 1) return null;
+    const trunkY = segments[0].endY;
+    const radius = Math.max(.6,(trunkY - Math.min(...segments.map(segment => segment.endY))) * .53);
+    const step = 2 * Math.PI / settings.sides;
+    const distortion = settings.distortion / 100;
+    const phases = [1,2,3].map(key => random(settings.seed,key+131072) * 2 * Math.PI);
+    function boundary(angle) {
+      let distance = radius;
+      if (settings.crown === 'rectangle') {
+        distance /= Math.max(Math.abs(Math.cos(angle)) / 1.28, Math.abs(Math.sin(angle)) / .9);
+      } else if (settings.crown === 'polygon') {
+        const sector = (angle + Math.PI / 2 + 2 * Math.PI) % step;
+        distance *= Math.cos(step / 2) / Math.cos(sector - step / 2);
+      }
+      if (!distortion) return distance;
+      const warp = .31 * Math.sin(angle+phases[0]) + .19 * Math.sin(3*angle+phases[1])
+        + .09 * Math.sin(5*angle+phases[2]);
+      return distance * (1 + distortion*warp);
+    }
+    return {centerY:trunkY-boundary(Math.PI/2),boundary};
+  }
+
+  function constrainPoint(x, y, boundary) {
+    const limit = boundary(Math.atan2(y,x)) * .97;
+    const scale = Math.min(1,limit / Math.max(.0001,Math.hypot(x,y)));
+    return {x:x*scale,y:y*scale};
+  }
+
+  function shapeCrown(segments, shape, settings) {
+    if (!shape) return segments;
+    const maxDepth = matureDepth(settings) - 1;
+    const tips = 2 ** maxDepth;
+    const local = settings.localNoise / 100, coherent = settings.crownNoise / 100;
+    const distortion = settings.distortion / 100;
+    const signed = (segment,channel) => 2 * random(settings.seed,segment.id+channel) - 1;
+    const points = new Array(segments.length);
+    let tipIndex = tips;
+    for (let index = segments.length - 1; index > 0; index--) {
+      const segment = segments[index];
+      if (segment.tip) {
+        const base = Math.PI/2 + 2*Math.PI*(--tipIndex+.5)/tips;
+        const field = spatialNoise(2*Math.cos(base),2*Math.sin(base),settings.seed);
+        const angle = base + .26*local*signed(segment,65536) + (.25*coherent+.45*distortion)*field;
+        const interior = Math.sqrt(random(settings.seed,segment.id+98304));
+        const fraction = tipIndex % 3 === 0 ? .96 : .24 + (.62+.1*settings.angle/80)*interior;
+        const looseness = .15*local*signed(segment,114688) + distortion*(.16*field-.08);
+        const distance = shape.boundary(angle)*Math.max(.12,Math.min(.97,fraction+looseness));
+        points[index] = {x:Math.cos(angle)*distance,y:Math.sin(angle)*distance};
+      } else {
+        const left = points[index+1], right = points[index+2**(maxDepth-segment.depth)];
+        const pull = .84 - .28*(1-segment.depth/maxDepth);
+        const dx = right.x-left.x, dy = right.y-left.y;
+        const along = (.28*local+.18*distortion)*signed(segment,147456);
+        const across = (.36*local+.14*distortion)*signed(segment,163840);
+        const x = (left.x+right.x)/2*pull + along*dx - across*dy;
+        const y = (left.y+right.y)/2*pull + along*dy + across*dx;
+        points[index] = constrainPoint(x,y,shape.boundary);
+      }
+    }
+    points[0] = {x:0,y:segments[0].endY-shape.centerY};
+    return segments.map((segment,index) => {
+      const point = points[index], parent = points[segment.parent];
+      const x = parent?.x ?? 0, y = parent ? parent.y+shape.centerY : 0;
+      const endX = point.x, endY = point.y+shape.centerY;
+      return {...segment,x,y,endX,endY,length:Math.hypot(endX-x,endY-y),angle:Math.atan2(endX-x,y-endY)};
+    });
+  }
+
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const gustResponseFrequency = .65;
+  const weatherCity = {name:'Прага', latitude:50.0755, longitude:14.4378, timezone:'Europe/Prague'};
+  const weatherRefreshMs = 15 * 60 * 1000;
+  const windBlendSeconds = 5;
+  let weatherTransition = null;
+  let latestWeatherWind = null;
+  const localDate = new Intl.DateTimeFormat('en-GB', {
+    timeZone:weatherCity.timezone, month:'numeric', day:'numeric',
+  });
+  let season = currentFoliageSeason();
+  let lastWeather = null;
+  let nextOxygenUpdate = 0;
+  const oxygenValue = byId('oxygen-value');
+  const oxygenFormat = new Intl.NumberFormat('ru', {maximumFractionDigits:2,signDisplay:'exceptZero'});
+  let bounds;
+  let animation = 0;
+  let lastFrame = -Infinity;
+  let growthStart = null;
+  const growthDuration = 7.5;
+  const growthButton = byId('play-growth');
+
+  function horizontalWind(fromDegrees) {
+    const horizontal = -Math.sin(fromDegrees * radians);
+    return Math.abs(horizontal) < 1e-10 ? 0 : horizontal;
+  }
+
+  function manualWind() {
+    const strength = state.wind / 100 * horizontalWind(state.windDirection);
+    const steadiness = state.windSteadiness / 100;
+    return {steady:strength * steadiness,gust:strength * (1-steadiness)};
+  }
+
+  function windAt(seconds) {
+    if (state.windSource === "manual" || !weatherTransition) return manualWind();
+    const {start,from,to} = weatherTransition;
+    const progress = reducedMotion.matches ? 1 : Math.min(1, Math.max(0, (seconds-start) / windBlendSeconds));
+    const fraction = progress * progress * (3-2*progress);
+    return {
+      steady:from.steady + (to.steady-from.steady) * fraction,
+      gust:from.gust + (to.gust-from.gust) * fraction,
+    };
+  }
+
+  function smoothstep(value) {
+    const t = Math.max(0, Math.min(1, value));
+    return t * t * (3 - 2 * t);
+  }
+
+  function currentFoliageSeason() {
+    if (state.foliageSeason === 'summer') return {coverage:1,spring:1,autumn:0,shedding:false};
+    return foliageSeason(new Date());
+  }
+
+  function foliageSeason(date) {
+    const parts = Object.fromEntries(localDate.formatToParts(date).map(part => [part.type, Number(part.value)]));
+    const month = parts.month + (parts.day - 1) / 31;
+    const spring = smoothstep((month - 3.3) / 1.8);
+    const autumn = smoothstep((month - 9.1) / 1.6);
+    const leafFall = smoothstep((month - 9.8) / 2.35);
+    return {coverage:spring * (1 - leafFall ** 3), spring, autumn, shedding:leafFall > 0 && leafFall < 1};
+  }
+
+  const plantPalette = ['#949494','#b9b9b9','#82c578','#419a69','#078d52'];
+  const stonePalette = ['#555555','#383838','#385647'];
+  const trunkBasePalette = ['#286548','#337954','#358362','#20573d','#2b7357'];
+
+  function seasonalColor(site) {
+    const variation = random(state.seed,site.id+327680);
+    const index = Math.round((2 + 2*variation)*season.spring*(1-season.autumn)
+      + (1 + variation)*(1-season.spring)*(1-season.autumn)
+      + 2*variation*season.autumn);
+    return plantPalette[index];
+  }
+
+  function hasMotion() {
+    return !reducedMotion.matches;
+  }
+
+  function showWeather(reading, stale = false) {
+    const status = byId('weather-status');
+    if (state.windSource === 'manual') {
+      status.textContent = ' · ручной ветер';
+      status.removeAttribute('title');
+      return;
+    }
+    if (!reading) {
+      status.textContent = ' · Погода недоступна, локальный бриз';
+      return;
+    }
+    const compass = ['С','СВ','В','ЮВ','Ю','ЮЗ','З','СЗ'];
+    const direction = compass[Math.round(reading.direction / 45) % compass.length];
+    const details = reading.speed > 0
+      ? 'ветер с ' + direction + ', ' + number.format(reading.speed) + ' м/с'
+      : 'штиль';
+    const gusts = reading.gust > reading.speed ? ', порывы до ' + number.format(reading.gust) + ' м/с' : '';
+    status.textContent = ' · ' + details + gusts + (stale ? ' · последние данные' : '');
+    status.title = 'Open-Meteo · ' + reading.time.replace('T',' ') + ', время Праги';
+  }
+
+  async function refreshWeather() {
+    const query = new URLSearchParams({
+      latitude:String(weatherCity.latitude),
+      longitude:String(weatherCity.longitude),
+      timezone:weatherCity.timezone,
+      wind_speed_unit:'ms',
+      current:'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+    });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch('https://api.open-meteo.com/v1/forecast?' + query, {signal:controller.signal});
+      if (!response.ok) throw new Error('Weather response unavailable');
+      const {current} = await response.json();
+      const speed = current?.wind_speed_10m, direction = current?.wind_direction_10m;
+      if (!Number.isFinite(speed) || speed < 0 || !Number.isFinite(direction) || typeof current.time !== 'string') {
+        throw new Error('Incomplete wind reading');
+      }
+      const gust = Number.isFinite(current.wind_gusts_10m) ? Math.max(speed,current.wind_gusts_10m) : speed;
+      // Compass direction describes where the wind comes from. East is right on this canvas.
+      const horizontal = horizontalWind(direction);
+      const steady = Math.min(.48, speed / 14) * horizontal;
+      const gustStrength = Math.min(.32, (gust-speed) / 16) * horizontal;
+      const start = performance.now() / 1000;
+      latestWeatherWind = {steady,gust:gustStrength};
+      if (state.windSource === 'weather') {
+        weatherTransition = {start,from:windAt(start),to:latestWeatherWind};
+      }
+      lastWeather = {speed,direction:(direction % 360 + 360) % 360,gust,time:current.time};
+      showWeather(lastWeather);
+    } catch {
+      showWeather(lastWeather, true);
+    } finally {
+      clearTimeout(timeout);
+      season = currentFoliageSeason();
+      updateLeaves();
+      updateAnimation();
+      setTimeout(refreshWeather, weatherRefreshMs);
+    }
+  }
+
+  function gustNoise(seconds, interval, seed) {
+    const position = seconds / interval;
+    const index = Math.floor(position);
+    const t = position - index;
+    const blend = t ** 3 * (t * (6 * t - 15) + 10);
+    const start = random(seed,index);
+    return start + (random(seed,index + 1) - start) * blend;
+  }
+
+  function gustEnvelope(seconds) {
+    const swell = gustNoise(seconds,4.7,0x1fd35);
+    const variation = gustNoise(seconds,2.1,0x7e4a2);
+    const ripple = gustNoise(seconds,.86,0x3ac91);
+    const strength = .68 * swell + .24 * variation + .08 * ripple;
+    const t = Math.max(0, Math.min(1, (strength - .19) / .69));
+    return t * t * (3 - 2 * t);
+  }
+
+  function deviateStem(segments,seed,strength,rootLean) {
+    if (!strength) return segments;
+    const side = random(seed,81436) < .5 ? -1 : 1;
+    const exceptionalId = side < 0 ? 2 : 3;
+    const posed = [];
+    const rotations = [];
+    for (const segment of segments) {
+      const parent = posed[segment.parent];
+      let rotation = parent ? rotations[segment.parent]*.82 : rootLean;
+      let length = segment.length;
+      if (segment.id === exceptionalId) {
+        rotation += side*(.4+.65*random(seed,81437))*strength;
+        length *= 1+(.45+.65*random(seed,81438))*strength;
+      } else if (parent && segment.depth <= 3) {
+        rotation += (2*random(seed,81439+segment.id)-1)*.2*strength;
+      }
+      const angle = segment.angle+rotation;
+      const x = parent?.endX ?? segment.x;
+      const y = parent?.endY ?? segment.y;
+      rotations.push(rotation);
+      posed.push({...segment,x,y,angle,length,
+        endX:x+Math.sin(angle)*length,endY:y-Math.cos(angle)*length});
+    }
+    return posed;
+  }
+
+  function growthGraph(settings) {
+    const segments = [];
+    const maxDepth = matureDepth(settings)-1;
+    function link(start,end,parent,depth,radius) {
+      const dx = end[0]-start[0], dy = end[1]-start[1];
+      const length = Math.hypot(dx,dy);
+      if (length < 1e-6) return parent;
+      const index = segments.length;
+      if (parent >= 0) segments[parent].tip = false;
+      segments.push({x:start[0],y:start[1],endX:end[0],endY:end[1],parent,
+        depth:Math.min(maxDepth,Math.max(0,depth)),id:index+1,tip:true,length,
+        angle:Math.atan2(dx,-dy),phase:index*.73,radius:Math.max(.018,radius)});
+      return index;
+    }
+    function chain(points,radius) {
+      const indices = [];
+      let parent = -1;
+      for (let i=1;i<points.length;i++) {
+        const progress = (i-1)/Math.max(1,points.length-2);
+        parent = link(points[i-1],points[i],parent,Math.round(progress*maxDepth),radius*(1-.68*progress));
+        indices.push(parent);
+      }
+      return indices;
+    }
+    function twig(parent,dx,dy,radius) {
+      const branch = segments[parent];
+      if (!branch) return;
+      link([branch.endX,branch.endY],[branch.endX+dx,branch.endY+dy],
+        parent,branch.depth+1,radius);
+    }
+    return {segments,chain,twig,maxDepth};
+  }
+
+  function buildGrowthPlant(settings) {
+    const {segments,chain,twig,maxDepth} = growthGraph(settings);
+    const seed = settings.seed;
+    const growth = relativeGrowth(settings.age,.043,1.4)*settings.plantHeight/100;
+    const deviation = settings.stemDeviation/100;
+    const noise = settings.localNoise/100;
+    const steps = Math.max(4,Math.min(12,maxDepth+4));
+    const rng = (i,key) => random(seed,83000+i*97+key);
+    const sampled = fn => Array.from({length:steps+1},(_,i) => fn(i/steps,i));
+
+    if (settings.plantType === 'creeping') {
+      const count = 7+Math.floor(rng(0,11)*5);
+      for (let i=0;i<count;i++) {
+        const side = i%2 ? -1 : 1;
+        const reach = growth*(.75+.9*rng(i,12))*(1+.35*deviation*rng(i,13));
+        const points = sampled(t => [
+          side*reach*t,
+          -growth*(.08*t+.17*Math.sin(Math.PI*t)*rng(i,14))+
+            Math.sin(t*8+rng(i,15)*5)*growth*(.02+.06*noise)*t,
+        ]);
+        const limbs = chain(points,.19);
+        for (let j=0;j<limbs.length;j++) {
+          const height = growth*(.07+.19*rng(i+j,16));
+          twig(limbs[j],side*growth*.12,-height,.075);
+          if (j%2 === 0) twig(limbs[j],-side*growth*.075,-height*.68,.055);
+        }
+      }
+    } else if (settings.plantType === 'rosette') {
+      const count = 7+Math.floor(rng(0,21)*6);
+      for (let i=0;i<count;i++) {
+        const angle = (-1.48+2.96*i/(count-1))+(rng(i,22)-.5)*(.18+deviation*.5+noise*.18);
+        const reach = growth*(.28+.48*rng(i,23));
+        const points = [[0,0],[Math.sin(angle)*reach*.48,-Math.cos(angle)*reach*.55],
+          [Math.sin(angle)*reach,-Math.cos(angle)*reach+.08*reach]];
+        chain(points,.075+.025*rng(i,24));
+      }
+    } else {
+      const count = 5+Math.floor(rng(0,31)*4);
+      for (let i=0;i<count;i++) {
+        const angle = -1.05+2.1*i/(count-1)+(rng(i,32)-.5)*(.15+.5*deviation);
+        const reach = growth*(.8+.65*rng(i,33));
+        const points = sampled(t => [
+          Math.sin(angle)*reach*t**1.2+noise*.07*reach*Math.sin(t*6)*t,
+          -Math.cos(angle)*reach*t+reach*.32*t*t,
+        ]);
+        const limbs = chain(points,.105);
+        for (let j=1;j<limbs.length-1;j++) {
+          const line = segments[limbs[j]];
+          const spread = reach*(.035+.13*Math.sin(Math.PI*(j+1)/limbs.length));
+          const nx = Math.cos(line.angle), ny = Math.sin(line.angle);
+          const dx = Math.sin(line.angle)*spread*.35, dy = -Math.cos(line.angle)*spread*.35;
+          twig(limbs[j],dx+nx*spread,dy+ny*spread,.035);
+          twig(limbs[j],dx-nx*spread,dy-ny*spread,.035);
+        }
+      }
+    }
+    return segments;
+  }
+
+  function stoneHull(points) {
+    const sorted = [...points].sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+    const cross = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+    const half = list => {
+      const result = [];
+      for (const point of list) {
+        while (result.length >= 2 && cross(result.at(-2),result.at(-1),point) <= 1e-9) result.pop();
+        result.push(point);
+      }
+      return result.slice(0,-1);
+    };
+    return [...half(sorted),...half([...sorted].reverse())];
+  }
+
+  function buildRockPlant(settings) {
+    const stone = buildStoneCells(settings.seed,settings.soilCells,settings.soilDistortion,
+      settings.soilStretch,settings.soilSize);
+    const points = stone.cells.flatMap(cell => cell.renderContour || []);
+    const hull = stoneHull(points);
+    const minX = Math.min(...points.map(point=>point[0]));
+    const maxX = Math.max(...points.map(point=>point[0]));
+    const minY = Math.min(...points.map(point=>point[1]));
+    const maxY = Math.max(...points.map(point=>point[1]));
+    const center = [(minX+maxX)/2,(minY+maxY)/2];
+    const span = Math.max(.18,maxX-minX);
+    const height = Math.max(.12,maxY-minY);
+    const growth = relativeGrowth(settings.age,.043,1.4);
+    const favorable = favorsPlant(settings.seed);
+    const reach = Math.max(.18,Math.min(1.5,growth*settings.plantHeight/100))*(favorable ? 1.85 : 1.45);
+    const {segments,chain,twig} = growthGraph(settings);
+    const rng = (i,key) => random(settings.seed,84100+i*71+key);
+    const surfaceAt=(x,lower=false)=>stoneAttachment(stone.cells,x,lower);
+    if (settings.plantType === 'hanging') {
+      const count = (favorable ? 7 : 4)+Math.floor(rng(0,31)*4);
+      const steps = Math.max(5,Math.min(14,matureDepth(settings)+4));
+      const deviation = settings.stemDeviation/100;
+      for (let i=0;i<count;i++) {
+        const t = (i+.5)/count;
+        const {x,y}=surfaceAt(minX+span*(.08+.84*t),true);
+        const side = t<.5 ? -1 : 1;
+        const length = Math.max(height,span*.65)*(1.5+1.2*rng(i,32))*reach;
+        const bend = side*(.1+.28*deviation)*length;
+        const points = Array.from({length:steps+1},(_,j) => {
+          const a = j/steps;
+          return [x+bend*a+Math.sin(a*5+rng(i,33)*6)*length*.08*a*settings.localNoise/100,
+            y+length*(.65*a+.35*a*a)];
+        });
+        const limbs = chain(points,.11+.05*rng(i,34));
+        for (let j=1;j<limbs.length;j+=favorable ? 1 : 2) {
+          twig(limbs[j],(j%4 ? -1:1)*length*.09,length*.08,.04);
+        }
+      }
+    } else if (settings.plantType === 'vine') {
+      const topIndex = hull.reduce((best,p,i) => p[1]<hull[best][1] ? i : best,0);
+      const count = 2+Math.floor(rng(0,1)*2);
+      for (let i=0;i<count;i++) {
+        const direction = i%2 ? -1 : 1;
+        const path = [];
+        const stages = Math.max(4,Math.round(hull.length*(.55+.65*reach)));
+        for (let j=0;j<=stages;j++) {
+          const index=((topIndex+direction*j)%hull.length+hull.length)%hull.length;
+          const p = hull[index];
+          const offset = .82+(.08+.1*settings.localNoise/100+.12*settings.stemDeviation/100)*Math.sin(j*.8+i*2)+.08*i;
+          path.push([center[0]+(p[0]-center[0])*offset,center[1]+(p[1]-center[1])*offset]);
+        }
+        const root=surfaceAt(path[0][0]);
+        path[0]=[root.x,root.y];
+        const limbs = chain(path,.10+.035*rng(i,2));
+        for (let j=1;j<limbs.length;j+=2) {
+          const line = segments[limbs[j]];
+          const dx = line.endX-center[0], dy = line.endY-center[1];
+          const length = Math.max(.01,Math.hypot(dx,dy));
+          const shoot = span*(.18+.14*rng(i+j,3))*reach;
+          twig(limbs[j],dx/length*shoot,dy/length*shoot,.04);
+        }
+      }
+    } else if (settings.plantType === 'rhizome') {
+      const count = 6+Math.floor(rng(0,11)*4);
+      for (let i=0;i<count;i++) {
+        const {x,y}=surfaceAt(minX+span*(.13+.74*i/(count-1)));
+        const stemSettings = {...settings,plantType:'shrub',seed:(settings.seed+i*271)>>>0,depth:Math.min(7,settings.depth),crown:'free'};
+        stemSettings.depth -= Math.max(0,matureDepth(stemSettings)-8);
+        const stem = deviateStem(makeTree(stemSettings),stemSettings.seed,settings.stemDeviation/100*.45,(rng(i,12)-.5)*.35);
+        const offset = segments.length;
+        const scale = span*(.66+.34*rng(i,13))*(favorable ? 1.45 : 1.2);
+        for (const line of stem) {
+          segments.push({...line,id:offset+line.id,parent:line.parent<0 ? -1 : offset+line.parent,
+            x:x+line.x*scale,y:y+line.y*scale,endX:x+line.endX*scale,endY:y+line.endY*scale,
+            length:line.length*scale,radius:line.radius*.42});
+        }
+      }
+    } else {
+      const cushion = settings.plantType === 'cushion';
+      const count = cushion ? 55+Math.floor(rng(0,21)*21) : (favorable ? 37 : 24)+Math.floor(rng(0,22)*12);
+      for (let i=0;i<count;i++) {
+        const t = (i+.5)/count;
+        const {x,y}=surfaceAt(minX+span*(.06+.88*t));
+        const side = t<.5 ? -1 : 1;
+        const growthHeight = cushion
+          ? span*(.18+.48*Math.sqrt(Math.max(0,1-(2*t-1)**2)))*reach
+          : Math.max(height,span*.45)*(.28+.38*rng(i,23))*reach;
+        const spread = span*(cushion?.055:.1)*(1+.7*settings.stemDeviation/100+.3*settings.localNoise/100)*(2*rng(i,24)-1);
+        const points = [[x,y],[x+spread*.5,y-growthHeight*.55],
+          [x+spread+(cushion?0:side*.045*span),y-growthHeight]];
+        const limbs = chain(points,cushion?.14:.07);
+        if (cushion) {
+          const tip = limbs[limbs.length-1];
+          twig(tip,span*(.025+.025*rng(i,25)),-growthHeight*.16,.055);
+          twig(tip,-span*(.025+.025*rng(i,26)),-growthHeight*.12,.055);
+        } else twig(limbs[limbs.length-1],side*span*.065,span*.035,.035);
+      }
+      if (!cushion) {
+        // Short runners fall over the rock's outer edge.
+        for (const side of [-1,1]) {
+          const {x,y}=surfaceAt(side<0 ? minX+span*.08 : maxX-span*.08);
+          chain([[x,y],[x+side*span*.09,y-height*.03],
+            [x+side*span*.12,y+height*.18],[x+side*span*.08,y+height*.38]],.075);
+        }
+        for (let i=0;i<4;i++) {
+          const {x,y}=surfaceAt(minX+span*(.18+.22*i));
+          const side = i%2 ? -1 : 1;
+          const runners = chain([[x,y],[x+side*span*.06,y+height*.08],
+            [x-side*span*.04,y+height*.19],[x+side*span*.07,y+height*.28]],.055);
+          for (const parent of runners) twig(parent,side*span*.045,-height*.045,.025);
+        }
+      }
+    }
+    return segments;
+  }
+
+  function buildPlant(settings) {
+    if (isRockPlant(settings.plantType)) return buildRockPlant(settings);
+    if (settings.plantType !== 'tree' && settings.plantType !== 'shrub') return buildGrowthPlant(settings);
+    const deviation = settings.stemDeviation/100;
+    const form = (formSettings,strength,rootLean = 0) => {
+      const branches = makeTree(formSettings);
+      const crown = shapeCrown(branches,createCrownShape(branches,formSettings),formSettings);
+      return deviateStem(crown,formSettings.seed,strength,rootLean);
+    };
+    if (settings.plantType !== 'shrub') {
+      const side = random(settings.seed,81431) < .5 ? -1 : 1;
+      const lean = side*(.18+1.05*random(settings.seed,81432))*deviation;
+      return form(settings,deviation,lean);
+    }
+
+    const branches = [];
+    const exceptionalStem = Math.floor(random(settings.seed,81433)*5);
+    for (const [index,offset] of [-2,-1,0,1,2].entries()) {
+      const seed = (settings.seed + index * 271) >>> 0;
+      const exceptional = index === exceptionalStem;
+      const side = Math.sign(offset) || (random(seed,81434) < .5 ? -1 : 1);
+      const extraLean = exceptional ? side*(.48+.8*random(seed,81435))*deviation
+        : (random(seed,81440)-.5)*.3*deviation;
+      const angle = Math.max(-1.48,Math.min(1.48,(offset * 18 + (random(seed,2482) - .5) * 8) * radians+extraLean));
+      const sine = Math.sin(angle), cosine = Math.cos(angle);
+      const reach = (.68 + .18 * random(seed,5184) - .045 * Math.abs(offset))*
+        (exceptional ? 1+(.45+.65*random(seed,81441))*deviation : 1);
+      const stem = form({...settings,seed},deviation*(exceptional ? 1 : .35));
+      const startIndex = branches.length;
+      const project = (x,y) => ({
+        x:reach * (x*cosine - y*sine),
+        y:reach * .72 * (x*sine + y*cosine),
+      });
+      for (const segment of stem) {
+        const start = project(segment.x,segment.y);
+        const end = project(segment.endX,segment.endY);
+        const dx = end.x-start.x, dy = end.y-start.y;
+        branches.push({
+          ...segment,x:start.x,y:start.y,endX:end.x,endY:end.y,
+          angle:Math.atan2(dx,-dy),length:Math.hypot(dx,dy),
+          parent:segment.parent < 0 ? -1 : segment.parent+startIndex,
+          id:segment.id+index*8192,radius:segment.radius*(.38+.12*reach),
+        });
+      }
+    }
+    return branches;
+  }
+
+  function poseTree(seconds, wind = windAt(seconds), physics = state, branches = tree) {
+    if (isClingingPlant(state.plantType)) return branches;
+    if (!physics.flex || (!wind.steady && !wind.gust && !physics.gravity)) return branches;
+
+    // Main stems stay anchored while lateral branches rotate at their joints.
+    const posed = [];
+    const damping = .14 + physics.damping * .009;
+    const flexibility = physics.flex / 100;
+    const gustWind = reducedMotion.matches ? 0 : wind.gust;
+    const gravity = physics.gravity / 100;
+    for (const segment of branches) {
+      const {parent,depth,phase,length,angle,radius} = segment;
+      if (parent < 0) {
+        posed.push({...segment,rotation:0});
+        continue;
+      }
+      const upstream = posed[parent];
+      const inheritedRotation = upstream.rotation*(state.plantType === 'hanging' ? .42 : 1);
+      const rest = angle + inheritedRotation;
+      const ratio = gustResponseFrequency / (3.1 - depth * .13);
+      const response = Math.hypot(1 - ratio ** 2, 2 * damping * ratio);
+      const lag = Math.atan2(2 * damping * ratio, 1 - ratio ** 2);
+      const delay = lag / gustResponseFrequency + depth * .055 + phase * .012;
+      const pulse = gustWind ? gustEnvelope(seconds - delay) / Math.max(1,response + damping * .2) : 0;
+      const speed = wind.steady + gustWind * pulse;
+      // Drag rises with speed squared. Only the force across the branch bends it.
+      const drag = speed * Math.abs(speed) * .72;
+      const load = drag * Math.cos(rest) + .14 * gravity * Math.sin(rest);
+      const compliance = flexibility * Math.min(1.8,.3 + .42 * length / Math.max(.04,radius));
+      const bend = (state.plantType === 'hanging' ? .28 : .65) * Math.tanh(load * compliance);
+      const direction = rest + bend;
+      const x = upstream.endX, y = upstream.endY;
+      posed.push({...segment,x,y,rotation:inheritedRotation+bend,
+        endX:x + Math.sin(direction) * length,endY:y - Math.cos(direction) * length});
+    }
+    return posed;
+  }
+
+  function fitTree() {
+    if (isRockPlant(state.plantType)) {
+      bounds = {left:-1,right:1,top:-1,bottom:1};
+      return;
+    }
+    let left = 0, right = 0, top = 0, bottom = 0;
+    const framingPhysics = {flex:100,damping:45,gravity:100};
+    const reference = {...state,age:120,plantHeight:110};
+    const frameTree = buildPlant(reference);
+    // Frame against a mature tree so resizing the trunk or changing age is visible.
+    for (const pose of [frameTree, ...[-4,0,4].map(steady => poseTree(0,{steady,gust:0},framingPhysics,frameTree))]) {
+      for (const point of pose) {
+        left = Math.min(left,point.endX);
+        right = Math.max(right,point.endX);
+        top = Math.min(top,point.endY);
+        bottom = Math.max(bottom,point.endY);
+      }
+    }
+    bounds = {left,right,top,bottom};
+  }
+
+  function collectLeafSites() {
+    const firstLeafDepth = Math.max(1, matureDepth(state) - state.leafLevels);
+    const dense = hasDenseGrowth(state.plantType);
+    const supportsLeaf = segment => segment.tip || segment.depth >= (state.plantType === 'tree' || state.plantType === 'shrub' ? firstLeafDepth : Math.max(0,firstLeafDepth-(dense ? 4 : 2)));
+    const tips = tree.filter(supportsLeaf);
+    const left = Math.min(...tips.map(segment => segment.endX));
+    const right = Math.max(...tips.map(segment => segment.endX));
+    const top = Math.min(...tips.map(segment => segment.endY));
+    const bottom = Math.max(...tips.map(segment => segment.endY));
+    const scale = 3.4 / Math.max(right-left,bottom-top,.2);
+    const sites = [];
+    tree.forEach((segment,segmentIndex) => {
+      if (!supportsLeaf(segment)) return;
+      const available = segment.length*state.leafSpread/100;
+      // Tree geometry uses four nominal metres per unit.
+      const interval = Math.max(state.leafInternode/400*(dense ? .4 : 1),available/24);
+      const extra = Math.min(24,Math.floor(available/interval));
+      for (let ordinal=0;ordinal<=extra;ordinal++) {
+        const fraction = ordinal ? 1-ordinal*interval/segment.length : 1;
+        if (fraction <= .025) continue;
+        const id = segment.id+ordinal*65536;
+        const x = segment.x+(segment.endX-segment.x)*fraction;
+        const y = segment.y+(segment.endY-segment.y)*fraction;
+        const field = spatialNoise((x-left)*scale,(y-top)*scale,state.seed ^ 0x18ce7);
+        sites.push({id,segmentIndex,fraction,ordinal,field,scatter:random(state.seed,id+32768)});
+      }
+    });
+    return sites;
+  }
+
+  function updateLeaves() {
+    nextOxygenUpdate = 0;
+    const rawDensity = state.density / 100;
+    const density = hasDenseGrowth(state.plantType) ? 1-(1-rawDensity)**1.65 : rawDensity;
+    const clumps = state.leafClumps / 100;
+    const variation = state.leafSizeVariation / 100;
+    const lengthVariation = state.leafLengthVariation / 100;
+    const candidates = leafSites.flatMap(site => {
+      if (!site || !density || !season.coverage) return [];
+      const localDensity = density + clumps * (.8 * site.field - .22 * density);
+      if (site.scatter >= localDensity) return [];
+      const timing = random(state.seed,site.id + 262144);
+      const opacity = smoothstep((season.coverage - timing + .045) / .09);
+      if (!opacity) return [];
+      const sizeNoise = 2 * random(state.seed,site.id + 229376) - 1;
+      const growth = .45 + .55 * season.spring;
+      const radius = state.leafSize / 2 * growth * (1 + .72 * variation * sizeNoise);
+      const lengthNoise = 2*random(state.seed,site.id+498176)-1;
+      const lengthScale = 3**(lengthVariation*lengthNoise);
+      const alternating = state.leafArrangement === 'alternate' || state.leafArrangement === 'doubleRow';
+      const side = alternating && (tree[site.segmentIndex].id+site.ordinal)%2 ? -1 : 1;
+      const angle = state.leafArrangement === 'spiral'
+        ? (tree[site.segmentIndex].id+site.ordinal)*2.399963229728653
+        : (random(state.seed,site.id+38111)-.5)*.9;
+      const contour = Math.floor(random(state.seed,site.id+584231)*12);
+      return [{id:site.id,radius,lengthScale,opacity,color:seasonalColor(site),shape:state.leafShape,contour,
+        arrangement:state.leafArrangement,angle,side,segmentIndex:site.segmentIndex,fraction:site.fraction}];
+    });
+    const limit = Math.floor(maxLeafShapes/leafLayouts[state.leafArrangement].length);
+    if (candidates.length > limit) {
+      // A seeded sample preserves the crown's distribution without changing between frames.
+      const ranked = candidates.map((leaf,index) => ({index,rank:random(state.seed,leaf.id+617291)}))
+        .sort((a,b) => a.rank-b.rank);
+      const retained = new Set(ranked.slice(0,limit).map(entry => entry.index));
+      leaves = candidates.filter((leaf,index) => retained.has(index));
+    } else {
+      leaves = candidates;
+    }
+    leafCoverageArea = leaves.reduce((sum,leaf) => sum+leafShapeAreas[leaf.shape]*leafLayoutAreas[leaf.arrangement]*
+      leaf.radius**2*leaf.lengthScale*leaf.opacity,0);
+    fallCandidates = [];
+    if (season.shedding) {
+      leaves.forEach((leaf, index) => {
+        if (leaf?.opacity >= .2) fallCandidates.push(index);
+      });
+    }
+  }
+
+  function plantOrigin() {
+    return {x:drawingArea.clientWidth/2,y:drawingArea.clientHeight*.56};
+  }
+
+  function projectionScale(origin) {
+    const {left,right,top,bottom} = bounds;
+    const horizontalRoom = Math.max(1,drawingArea.clientWidth*.46-16);
+    const roomAbove = Math.max(1,origin.y-drawingArea.clientHeight*.035-16);
+    const roomBelow = Math.max(1,drawingArea.clientHeight-origin.y-16);
+    return 1.18*Math.min(horizontalRoom/Math.max(-left,right,.01),roomAbove/Math.max(-top,.01),
+      bottom > 0 ? roomBelow/bottom : Infinity);
+  }
+
+  function paths(seconds, origin, soilLayout = null, lift = 0, cursor = pointer) {
+    const {x:originX,y:originY} = soilLayout || origin;
+    const scale = soilLayout ? soilLayout.size : projectionScale(origin);
+    const trunkScale = relativeGrowth(state.age,.023,1.55);
+    const progress = growthStart === null ? 1 : Math.max(0,Math.min(1,(seconds-growthStart)/growthDuration));
+    const animatedAge = progress * state.age;
+    const levels = matureDepth(state);
+    const growthByLevel = Array.from({length:levels}, (_,depth) => {
+      if (progress === 1) return {grown:1,thickening:1};
+      const onset = depth ? state.age * .54 * (depth/levels) ** 1.25 : 0;
+      const rate = depth ? .038 : .045;
+      const shape = depth ? 1.35 : 1.65;
+      return {
+        grown:growthCurve(animatedAge-onset,rate,shape) / growthCurve(state.age-onset,rate,shape),
+        thickening:growthCurve(animatedAge-onset,.023,1.55) / growthCurve(state.age-onset,.023,1.55),
+      };
+    });
+    const projected = [];
+    const cursorDt = Math.max(.001,Math.min(.035,seconds-cursorFrame));
+    cursorFrame = seconds;
+    const motionDecay = Math.exp(-Math.max(0,seconds-cursor.time)*6);
+    const vx = cursor.vx*motionDecay, vy = cursor.vy*motionDecay;
+    for (const [index,segment] of poseTree(seconds).entries()) {
+      const {x,y,endX,endY,radius,id,parent,depth} = segment;
+      const {grown,thickening} = growthByLevel[depth];
+      const startX = projected[parent]?.endX ?? originX+x*scale;
+      const startY = projected[parent]?.endY ?? originY+y*scale;
+      let dx = (endX-x)*scale*grown, dy = (endY-y)*scale*grown;
+      const inherited = (projected[parent]?.cursorRotation || 0)*(state.plantType === 'hanging' ? .65 : 1);
+      const length = Math.hypot(dx,dy);
+      let bend = 0;
+      if (parent >= 0 && length > .01 && !reducedMotion.matches && !isClingingPlant(state.plantType)) {
+        const angle = Math.atan2(dy,dx)+inherited;
+        const nearX = startX+Math.cos(angle)*length*.7;
+        const nearY = startY+Math.sin(angle)*length*.7;
+        const px = cursor.x-nearX, py = cursor.y-lift-nearY;
+        const distance = Math.hypot(px,py);
+        const influence = cursor.active ? Math.exp(-(distance**2)/10500) : 0;
+        const cross = (fx,fy) => Math.cos(angle)*fy-Math.sin(angle)*fx;
+        const compliance = Math.min(1,.25+tree[index].depth*.09);
+        const wind = cross(vx,vy)/900 * state.cursorWind/100;
+        const light = cross(px,py)/Math.max(35,distance) * state.cursorLight/100*.38;
+        const touch = cursor.pressed ? -cross(px,py)/Math.max(14,distance)*state.cursorTouch/100*.85 : 0;
+        const target = Math.max(-.55,Math.min(.55,influence*(wind+light+touch)*compliance));
+        let velocity = cursorVelocities[index] || 0;
+        bend = cursorBends[index] || 0;
+        velocity += (90*(target-bend)-12*velocity)*cursorDt;
+        bend += velocity*cursorDt;
+        cursorBends[index] = bend;
+        cursorVelocities[index] = velocity;
+        dx = Math.cos(angle+bend)*length;
+        dy = Math.sin(angle+bend)*length;
+      }
+      projected.push({
+        x:startX,y:startY,endX:startX+dx,endY:startY+dy,
+        cursorRotation:inherited+bend,
+        id,parent,grown,
+        lineWidth:Math.max(.45,state.thickness * trunkScale * Math.min(1.4,scale/130) * radius) * thickening,
+      });
+    }
+    const foliage = leaves.map(leaf => {
+      if (!leaf) return null;
+      const line = projected[leaf.segmentIndex];
+      const onset = .22+.36*leaf.fraction;
+      const leafGrowth = smoothstep((line.grown-onset)/(1-onset));
+      if (!leafGrowth) return null;
+      const {x,y,angle} = sampleBranch(line,projected[line.parent],leaf.fraction);
+      return {...leaf,x,y,radius:leaf.radius*leafGrowth,opacity:leaf.opacity*leafGrowth,angle:angle+leaf.angle};
+    });
+    const trunkLength = longestRoot*scale;
+    return {segments:projected,foliage,trunkLength};
+  }
+
+  function branchCurves(line, parent, smoothing, noise) {
+    const dx = line.endX - line.x, dy = line.endY - line.y;
+    const length = Math.hypot(dx,dy);
+    if ((!smoothing && !noise) || length < .01) {
+      return [[{x:line.x,y:line.y},{x:line.endX,y:line.endY}]];
+    }
+
+    const start = {x:line.x,y:line.y};
+    const end = {x:line.endX,y:line.endY};
+    let tangentX = dx, tangentY = dy;
+    if (parent && smoothing) {
+      const px = parent.endX - parent.x, py = parent.endY - parent.y;
+      const parentLength = Math.hypot(px,py);
+      if (parentLength > .01) {
+        const alignment = (px * dx + py * dy) / (parentLength * length);
+        const blend = smoothing * (alignment < -.65 ? .45 : .9);
+        tangentX += blend * (px / parentLength * length - dx);
+        tangentY += blend * (py / parentLength * length - dy);
+      }
+    }
+
+    const first = {x:start.x + tangentX / 3, y:start.y + tangentY / 3};
+    const second = {x:end.x - dx / 3, y:end.y - dy / 3};
+    if (!noise || length < 3) {
+      return [[start,first,second,end]];
+    }
+
+    // Split the curve at its midpoint and offset the two inner controls with it.
+    // This keeps the shared tangent continuous and leaves both endpoints fixed.
+    const a = midpoint(start,first);
+    const b = midpoint(first,second);
+    const c = midpoint(second,end);
+    const left = midpoint(a,b);
+    const right = midpoint(b,c);
+    const center = midpoint(left,right);
+    const amplitude = noise * Math.min(length * .32, 18)
+      * (2 * random(state.seed,line.id + 196608) - 1);
+    const offsetX = -dy / length * amplitude, offsetY = dx / length * amplitude;
+    const shiftedLeft = {x:left.x+offsetX,y:left.y+offsetY};
+    const shiftedCenter = {x:center.x+offsetX,y:center.y+offsetY};
+    const shiftedRight = {x:right.x+offsetX,y:right.y+offsetY};
+    return [[start,a,shiftedLeft,shiftedCenter],[shiftedCenter,shiftedRight,c,end]];
+  }
+
+  function traceBranch(line,parent,smoothing,noise) {
+    ctx.moveTo(line.x,line.y);
+    const curves = line.curves || branchCurves(line,parent,smoothing,noise);
+    for (const curve of curves) {
+      if (curve.length === 2) {
+        ctx.lineTo(curve[1].x,curve[1].y);
+      } else {
+        const [,a,b,end] = curve;
+        ctx.bezierCurveTo(a.x,a.y,b.x,b.y,end.x,end.y);
+      }
+    }
+  }
+
+  function sampleBranch(line,parent,fraction) {
+    if (fraction === 1) return {x:line.endX,y:line.endY,
+      angle:Math.atan2(line.endY-line.y,line.endX-line.x)};
+    const curves = line.curves ||= branchCurves(line,parent,state.smoothing/100,state.lineNoise/100);
+    const position = fraction*curves.length;
+    const index = Math.min(curves.length-1,Math.floor(position));
+    const t = position-index, u = 1-t;
+    const curve = curves[index];
+    if (curve.length === 2) {
+      const [a,b] = curve;
+      return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,angle:Math.atan2(b.y-a.y,b.x-a.x)};
+    }
+    const [a,b,c,d] = curve;
+    const coordinate = axis => u**3*a[axis]+3*u*u*t*b[axis]+3*u*t*t*c[axis]+t**3*d[axis];
+    const tangent = axis => u*u*(b[axis]-a[axis])+2*u*t*(c[axis]-b[axis])+t*t*(d[axis]-c[axis]);
+    return {x:coordinate('x'),y:coordinate('y'),angle:Math.atan2(tangent('y'),tangent('x'))};
+  }
+
+  function branchTipWidth(line) {
+    return line.lineWidth*(.9+.06*random(state.seed,line.id+72541));
+  }
+
+  function drawBranch(line,parent,smoothing,noise) {
+    const length = Math.hypot(line.endX-line.x,line.endY-line.y);
+    if ((parent && line.lineWidth < 1.2) || length < .1) {
+      ctx.beginPath();
+      traceBranch(line,parent,smoothing,noise);
+      ctx.lineWidth = line.lineWidth;
+      ctx.stroke();
+      return;
+    }
+
+    const baseWidth = line.lineWidth*(1.08+.08*random(state.seed,line.id+72542));
+    const parentWidth = parent ? branchTipWidth(parent) : baseWidth;
+    const startWidth = Math.min(baseWidth,parentWidth);
+    const endWidth = Math.min(startWidth,branchTipWidth(line));
+    // A short branch collar distributes the change in width over the base.
+    const collar = parent ? Math.max(0,Math.min(parentWidth*.88-startWidth,startWidth*.48)) : 0;
+    const flare = parent ? 0 : line.lineWidth*.16;
+    const irregularity = .035*line.lineWidth*(2*random(state.seed,line.id+72543)-1);
+    const steps = Math.min(32,Math.max(4,2*Math.ceil(length/16)));
+    const samples = Array.from({length:steps+1},(_,i) => {
+      const t = i/steps;
+      const point = sampleBranch(line,parent,t);
+      const collarFade = 1-smoothstep(t/Math.min(.65,Math.max(.2,parentWidth*2.5/Math.max(length,1))));
+      const halfWidth = (startWidth+(endWidth-startWidth)*t+
+        collar*collarFade+flare*(1-t)**3+irregularity*Math.sin(Math.PI*t))/2;
+      return {...point,halfWidth};
+    });
+    const start = samples[0], end = samples[samples.length-1];
+    const outlinePoint = (point,side) => [
+      point.x-side*Math.sin(point.angle)*point.halfWidth,
+      point.y+side*Math.cos(point.angle)*point.halfWidth,
+    ];
+
+    ctx.beginPath();
+    ctx.moveTo(...outlinePoint(start,1));
+    for (const point of samples.slice(1)) ctx.lineTo(...outlinePoint(point,1));
+    ctx.arc(end.x,end.y,end.halfWidth,end.angle+Math.PI/2,end.angle-Math.PI/2,true);
+    for (let i=samples.length-2;i>=0;i--) ctx.lineTo(...outlinePoint(samples[i],-1));
+    ctx.arc(start.x,start.y,start.halfWidth,start.angle-Math.PI/2,start.angle+Math.PI/2,true);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function midpoint(a,b) {
+    return {x:(a.x+b.x)/2, y:(a.y+b.y)/2};
+  }
+
+  function advanceLeafFall(seconds, foliage) {
+    if (reducedMotion.matches || !fallCandidates.length) {
+      fallingLeaf = null;
+      nextLeafFall = 0;
+      return;
+    }
+
+    if (fallingLeaf && seconds >= fallingLeaf.start + fallingLeaf.duration + 1.2) fallingLeaf = null;
+    if (!nextLeafFall) nextLeafFall = seconds + 2.5;
+    if (fallingLeaf || seconds < nextLeafFall) return;
+
+    const index = fallCandidates[Math.floor(Math.random() * fallCandidates.length)];
+    const source = foliage[index];
+    if (!source) return;
+    const duration = 4.2 + Math.random() * 2.2;
+    const available = Math.max(12, height - source.y - 20);
+    fallingLeaf = {
+      ...source,start:seconds,duration,
+      distance:Math.min(available, 105 + Math.random() * 65),
+      wind:windAt(seconds).steady,
+      phase:Math.random() * 2 * Math.PI,
+    };
+    nextLeafFall = seconds + duration + 3.5 + Math.random() * 6;
+  }
+
+  function makeLeafPath(shape,variant) {
+    const path = new Path2D();
+    const detail = random(variant+31,183);
+    const asymmetry = (random(variant+31,971)-.5)*.14;
+    const nick = .035+.12*detail;
+    switch (shape) {
+      case 'lens':
+        path.moveTo(-1,0);
+        path.bezierCurveTo(-.72,-.28,-.55,-.63+asymmetry,-.16,-.58+asymmetry);
+        path.quadraticCurveTo(-.02,-.62,.13,-.56+nick);
+        path.quadraticCurveTo(.26,-.63,.42,-.43);
+        path.bezierCurveTo(.71,-.26,.84,-.1,1,asymmetry*.5);
+        path.bezierCurveTo(.64,.3,.36,.68-asymmetry,.03,.59-asymmetry);
+        path.quadraticCurveTo(-.14,.64,-.28,.53-nick);
+        path.bezierCurveTo(-.62,.48,-.82,.23,-1,0);
+        break;
+      case 'drop':
+        path.moveTo(1,0);
+        path.bezierCurveTo(.5,-.18,.17,-.58+asymmetry,-.2,-.61);
+        path.quadraticCurveTo(-.34,-.65,-.42,-.61+nick);
+        path.bezierCurveTo(-.77,-.72,-1,-.37,-.98,0);
+        path.bezierCurveTo(-.96,.54,-.54,.79-asymmetry,-.14,.57);
+        path.quadraticCurveTo(.26,.44+nick,1,0);
+        break;
+      case 'fan':
+        // Ginkgo: narrow petiole, broad fan with a split between two lobes.
+        path.moveTo(-.98,0);
+        path.bezierCurveTo(-.48,-.09,-.07,-.58,.22,-.84);
+        path.quadraticCurveTo(.42,-.99,.6,-.83+asymmetry);
+        path.quadraticCurveTo(.7,-.76,.67,-.68+nick*.3);
+        path.quadraticCurveTo(.96,-.69,.98,-.43);
+        path.quadraticCurveTo(1,-.19,.54-detail*.26,-.025);
+        path.quadraticCurveTo(1,.15,.98,.43+asymmetry);
+        path.quadraticCurveTo(.89,.68,.69,.68-nick*.35);
+        path.quadraticCurveTo(.58,.94,.31,.88);
+        path.bezierCurveTo(.01,.77,-.47,.11,-.98,0);
+        break;
+      case 'needle':
+        path.moveTo(-1,0);
+        path.quadraticCurveTo(-.1,-.18,1,asymmetry*.35);
+        path.quadraticCurveTo(.15,.15-nick*.2,-1,0);
+        break;
+      default: {
+        const count = 16;
+        const points = Array.from({length:count},(_,i) => {
+          const angle = 2*Math.PI*i/count;
+          const bite = i === (variant+3)%count ? nick*1.4 : i === (variant+10)%count ? nick*.7 : 0;
+          const radius = .91+.09*random(variant+31,i+152)-bite;
+          const width = 1-.06*detail;
+          const tip = i === 0 ? .05 : 0;
+          return {x:Math.cos(angle)*(radius+tip),y:Math.sin(angle)*radius*width+asymmetry*Math.cos(angle)};
+        });
+        const start = midpoint(points[count-1],points[0]);
+        path.moveTo(start.x,start.y);
+        points.forEach((point,i) => {
+          const next = midpoint(point,points[(i+1)%count]);
+          path.quadraticCurveTo(point.x,point.y,next.x,next.y);
+        });
+      }
+    }
+    path.closePath();
+    return path;
+  }
+
+  const leafPaths = Object.fromEntries(leafShapes.map(([shape]) =>
+    [shape,Array.from({length:12},(_,variant) => makeLeafPath(shape,variant))]));
+  const radialLeaves = (count,offset,scale) => Array.from({length:count},(_,i) => {
+    const angle = 2*Math.PI*i/count;
+    return {x:offset*Math.cos(angle),y:offset*Math.sin(angle),angle,scale};
+  });
+  const leafLayouts = {
+    cluster: [{x:0,y:0,angle:0,scale:1}],
+    opposite: [{x:-.1,y:-.6,angle:-1.05,scale:.68},{x:-.1,y:.6,angle:1.05,scale:.68}],
+    alternate: [{x:.05,y:.5,angle:.7,scale:.9}],
+    doubleRow: [{x:0,y:.65,angle:1.45,scale:.85}],
+    spiral: [{x:.48,y:0,angle:0,scale:.85}],
+    whorl: radialLeaves(3,.45,.68),
+    rosette: radialLeaves(5,.56,.55),
+  };
+  const leafShapeAreas = {
+    circle:Math.PI, lens:1.4, drop:1.65,
+    fan:1.42, needle:.213,
+  };
+  const leafShapeExtents = {
+    circle:[1.05,1.05], lens:[1,.72], drop:[1,.8], fan:[1,.94], needle:[1,.1],
+  };
+  const leafLayoutAreas = Object.fromEntries(Object.entries(leafLayouts).map(([name,parts]) =>
+    [name,parts.reduce((sum,part) => sum+part.scale**2,0)]));
+
+  function drawLeaf(x,y,leaf,opacity) {
+    ctx.fillStyle = leaf.color;
+    ctx.globalAlpha = opacity;
+    const path = leafPaths[leaf.shape][leaf.contour ?? 0];
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.rotate(leaf.angle);
+    ctx.scale(leaf.radius,leaf.radius*leaf.side);
+    for (const part of leafLayouts[leaf.arrangement]) {
+      ctx.save();
+      ctx.translate(part.x,part.y);
+      ctx.rotate(part.angle);
+      ctx.scale(part.scale*leaf.lengthScale,part.scale);
+      ctx.fill(path);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawFallingLeaf(seconds, particle = fallingLeaf) {
+    if (!particle) return;
+    const {start,duration,x,y,distance,wind,phase,opacity} = particle;
+    const elapsed = seconds - start;
+    const progress = elapsed / duration;
+    if (progress >= 1) return;
+
+    const flutter = 9 * (Math.sin(elapsed * 1.9 + phase) - Math.sin(phase));
+    const drift = elapsed * wind * 23;
+    drawLeaf(x+drift+flutter,y+distance*progress**1.28,particle,
+      opacity*(1-smoothstep((progress-.7)/.3)));
+  }
+
+  function shakeLeaves(seconds, foliage, lift, cursor = pointer) {
+    for (const [index,particle] of cursorLeaves) {
+      if (seconds >= particle.start+particle.duration+1.2) cursorLeaves.delete(index);
+    }
+    if (!cursor.active || reducedMotion.matches || !state.cursorShake || seconds < nextShake) return;
+    const speed = Math.hypot(cursor.vx,cursor.vy)*Math.exp(-Math.max(0,seconds-cursor.time)*6);
+    if (speed < 850-5*state.cursorShake || cursorLeaves.size >= 12) return;
+    const candidates = [];
+    foliage.forEach(leaf => {
+      if (!leaf || cursorLeaves.has(leaf.id) || fallingLeaf?.id === leaf.id) return;
+      const distance = Math.hypot(leaf.x-cursor.x,leaf.y+lift-cursor.y);
+      if (distance < 65) candidates.push({leaf,distance});
+    });
+    candidates.sort((a,b) => a.distance-b.distance);
+    for (const {leaf} of candidates.slice(0,Math.min(3,12-cursorLeaves.size))) {
+      cursorLeaves.set(leaf.id,{...leaf,start:seconds,duration:2.4+Math.random()*1.2,
+        distance:Math.min(Math.max(15,height-leaf.y),120),
+        wind:cursor.vx/900,phase:Math.random()*2*Math.PI});
+    }
+    nextShake = seconds+.22;
+  }
+
+  function finishGrowth() {
+    growthStart = null;
+    growthButton.textContent = 'Показать рост';
+    publishUI();
+  }
+
+  let stoneSeed = null;
+  let stone = null;
+  let stoneCount = 0;
+  let stoneDistortion = 0;
+  let stoneStretch = 0;
+  let stoneSize = 0;
+  let stoneFrame = null;
+  let stoneMinimumDiameter = -1;
+  let visibleStone = null;
+
+  function buildStoneCells(seed, count, distortion, stretch, size) {
+    const layout = [[0,2],[1,2],[1,1],[0,1],[1,3],[2,2],[2,1],[0,3],[2,3]];
+    const baseColor = stonePalette[seed%stonePalette.length];
+    const baseChannels = baseColor.slice(1).match(/../g).map(channel => parseInt(channel,16));
+    const shadeOffsets = [-8,-6,-4,-2,0,2,4,6,8];
+    const mirror = random(seed,4399) < .5;
+    const selected = new Map(layout.slice(0,count).map(([row,column],order) => [row*5 + (mirror ? 4-column : column),order]));
+    const weights = [.092,-.042,.058,-.046,.068,-.038,.044,-.043,-.025];
+    const sites = [];
+    for (let row=-1;row<=3;row++) {
+      for (let column=-1;column<=5;column++) {
+        const index = (row+1)*7+column+1;
+        const order = row >= 0 && row < 3 && column >= 0 && column < 5 ? selected.get(row*5+column) : undefined;
+        const included = order !== undefined;
+        sites.push({
+          x:-1.04 + column*.5 + (Math.abs(row)%2)*.17 + (random(seed,index*2+4400)-.5)*.27,
+          y:.14 + row*.32 + (random(seed,index*2+4401)-.5)*.18,
+          weight:included ? weights[order] * .82 + (random(seed,index+9100)-.5)*.016 : 0,
+          included,
+        });
+      }
+    }
+
+    const includedSites = sites.filter(site => site.included);
+    const makeCells = () => includedSites.map((site,index) => {
+      let polygon = [[-2,-.5],[2,-.5],[2,1.5],[-2,1.5]];
+      for (const neighbor of sites) {
+        if (neighbor === site || !polygon.length) continue;
+        // An anisotropic Voronoi metric gives the cells a layered, blocky structure.
+        const dx = neighbor.x-site.x, dy = 1.65*(neighbor.y-site.y);
+        const middleX = (site.x+neighbor.x)/2, middleY = (site.y+neighbor.y)/2;
+        const signedDistance = ([x,y]) => dx*(x-middleX) + dy*(y-middleY) + (neighbor.weight-site.weight)/2;
+        const clipped = [];
+        for (let index=0;index<polygon.length;index++) {
+          const start = polygon[index], end = polygon[(index+1)%polygon.length];
+          const from = signedDistance(start), to = signedDistance(end);
+          if (from <= 0) clipped.push(start);
+          if ((from <= 0) !== (to <= 0)) {
+            const t = from/(from-to);
+            clipped.push([start[0]+(end[0]-start[0])*t,start[1]+(end[1]-start[1])*t]);
+          }
+        }
+        polygon = clipped;
+      }
+      return {
+        polygon,
+        color:'rgb('+baseChannels.map(channel => channel+shadeOffsets[(index*4+seed)%shadeOffsets.length]).join(',')+')',
+      };
+    });
+
+    const largeCount = Math.max(1,count-6);
+    const mediumCount = Math.min(3,Math.ceil((count-largeCount)/2));
+    const area = ({polygon}) => Math.abs(polygon.reduce((sum,[x,y],index) => {
+      const [nx,ny] = polygon[(index+1)%polygon.length];
+      return sum+x*ny-y*nx;
+    },0))/2;
+    let cells = makeCells();
+    const ranked = cells.map((cell,index) => ({index,area:area(cell)})).sort((a,b) => b.area-a.area);
+    const large = ranked.slice(0,largeCount).map(cell => cell.index);
+    const targets = [];
+    let referenceTotal = 0;
+    const sizeFraction = (size-5)/(soilSizeLimit-5);
+    const averageArea = ranked.reduce((sum,cell) => sum+cell.area,0)/count;
+    const largeArea = 2.1, smallArea = .29/5;
+    const mediumArea = Math.sqrt(largeArea*smallArea);
+    ranked.forEach(({index},rank) => {
+      const variation = .92+.16*random(seed,51719+index);
+      const reference = rank < largeCount ? largeArea : rank < largeCount+mediumCount ? mediumArea : smallArea;
+      referenceTotal += reference*variation;
+      targets[index] = (rank < largeCount ? reference-.42*(1-sizeFraction) : reference)*variation;
+    });
+    for (let step=0;step<75;step++) {
+      includedSites.forEach((site,index) => {
+        const targetArea = targets[index]*averageArea*count/referenceTotal;
+        site.weight += .27*(targetArea-area(cells[index]));
+      });
+      cells = makeCells();
+    }
+    if (stretch) {
+      const first = Math.floor(random(seed,81219)*count);
+      const selected = [first];
+      if (count >= 5 && random(seed,81218) < .4) {
+        selected.push((first+2+Math.floor(random(seed,81220)*(count-3)))%count);
+      }
+      const fields = selected.map((index,order) => {
+        const polygon = cells[index].polygon;
+        const center = polygon.reduce(([sx,sy],[x,y]) => [sx+x,sy+y],[0,0])
+          .map(sum => sum/polygon.length);
+        const angle = (random(seed,81221+order)-.5)*Math.PI/2;
+        return {polygon,center,cosine:Math.cos(angle),sine:Math.sin(angle)};
+      });
+      const originalAreas = cells.map(area);
+      const moveVertex = (x,y,strength) => {
+        let dx = 0, dy = 0, matches = 0;
+        const scale = Math.exp(strength);
+        for (const {polygon,center,cosine,sine} of fields) {
+          // Shared Voronoi vertices move together, even on neighboring cells.
+          if (!polygon.some(([px,py]) => Math.hypot(px-x,py-y) < 1e-7)) continue;
+          const along = (x-center[0])*cosine+(y-center[1])*sine;
+          const across = -(x-center[0])*sine+(y-center[1])*cosine;
+          const extension = along*(scale-1);
+          const compression = across*(1/scale-1);
+          dx += extension*cosine-compression*sine;
+          dy += extension*sine+compression*cosine;
+          matches++;
+        }
+        return matches ? [x+dx/matches,y+dy/matches] : [x,y];
+      };
+      const orientation = ([ax,ay],[bx,by],[cx,cy]) =>
+        (bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+      const crosses = (a,b,c,d) =>
+        orientation(a,b,c)*orientation(a,b,d) < -1e-12 &&
+        orientation(c,d,a)*orientation(c,d,b) < -1e-12;
+      const validCell = (cell,index) => {
+        const {polygon} = cell;
+        const signedArea = polygon.reduce((sum,[x,y],i) => {
+          const [nx,ny] = polygon[(i+1)%polygon.length];
+          return sum+x*ny-y*nx;
+        },0)/2;
+        if (signedArea < originalAreas[index]*.5) return false;
+        return polygon.every((point,i) => polygon.every((other,j) =>
+          j <= i+1 || (i === 0 && j === polygon.length-1) ||
+          !crosses(point,polygon[(i+1)%polygon.length],other,polygon[(j+1)%polygon.length])));
+      };
+      const validAssembly = shapes => shapes.every((cell,i) =>
+        validCell(cell,i) && shapes.slice(i+1).every(other =>
+          cell.polygon.every((point,j) => other.polygon.every((otherPoint,k) =>
+            !crosses(point,cell.polygon[(j+1)%cell.polygon.length],
+              otherPoint,other.polygon[(k+1)%other.polygon.length])))));
+      // Check the resulting major axis, since the initial Voronoi shape can bias the stretch.
+      const horizontalElongation = ({polygon}) => {
+        const center = polygon.reduce(([sx,sy],[x,y]) => [sx+x,sy+y],[0,0])
+          .map(sum => sum/polygon.length);
+        let xx=0,yy=0,xy=0;
+        for (const [x,y] of polygon) {
+          const dx=x-center[0],dy=y-center[1];
+          xx+=dx*dx; yy+=dy*dy; xy+=dx*dy;
+        }
+        const spread=Math.hypot(xx-yy,2*xy);
+        const elongated=xx+yy+spread > 3.24*Math.max(1e-9,xx+yy-spread);
+        return !elongated || xx>=yy;
+      };
+      let strength = stretch*.012;
+      for (let attempt=0;attempt<16;attempt++) {
+        const candidate = cells.map(cell => ({
+          ...cell,polygon:cell.polygon.map(([x,y]) => moveVertex(x,y,strength)),
+        }));
+        if (validAssembly(candidate) && selected.every(index=>horizontalElongation(candidate[index])) &&
+            Number.isFinite(stoneSurface(candidate).surface)) {
+          cells = candidate;
+          break;
+        }
+        strength *= .65;
+      }
+    }
+    if (distortion) {
+      cells = cells.map(cell => ({...cell,polygon:distortStoneEdges(cell.polygon,seed,distortion/100)}));
+    }
+    cells.forEach((cell,index) => {
+      if (!cell.polygon.length) return;
+      cell.renderContour=roundedStoneContour(simplifyStoneOutline(cell.polygon));
+      const angle = Math.PI/2+(random(seed,91350+index)-.5)*.65;
+      const dx=Math.cos(angle), dy=Math.sin(angle);
+      let from=Infinity,to=-Infinity;
+      for (const [x,y] of cell.polygon) {
+        const projection=x*dx+y*dy;
+        from=Math.min(from,projection); to=Math.max(to,projection);
+      }
+      const shade=shadeOffsets[(index*4+seed)%shadeOffsets.length];
+      const color=(offset) => 'rgb('+baseChannels.map(channel => Math.max(0,Math.min(255,channel+shade+offset))).join(',')+')';
+      cell.gradient={start:[dx*from,dy*from],end:[dx*to,dy*to],light:color(-7),dark:color(-37)};
+    });
+    const smallestLargeDiameter = 2*Math.sqrt(Math.min(...large.map(index => area(cells[index])))/Math.PI);
+    const visibleCells=cells.map(cell=>({polygon:cell.renderContour || []}));
+    const surface=stoneSurface(visibleCells);
+    const attachment=stoneAttachment(cells,0);
+    return {cells,...surface,surface:attachment.y,depth:surface.bottom-attachment.y,
+      centroid:stoneCentroid(visibleCells),attachment,largeCount,smallestLargeDiameter};
+  }
+
+  function stoneCentroid(cells) {
+    let totalArea=0, weightedX=0, weightedY=0;
+    for (const {polygon} of cells) {
+      let crossSum=0, momentX=0, momentY=0;
+      for (let i=0;i<polygon.length;i++) {
+        const [x,y]=polygon[i], [nx,ny]=polygon[(i+1)%polygon.length];
+        const cross=x*ny-nx*y;
+        crossSum+=cross; momentX+=(x+nx)*cross; momentY+=(y+ny)*cross;
+      }
+      if (Math.abs(crossSum)<1e-10) continue;
+      const area=Math.abs(crossSum)/2;
+      totalArea+=area;
+      weightedX+=area*momentX/(3*crossSum);
+      weightedY+=area*momentY/(3*crossSum);
+    }
+    return totalArea ? {x:weightedX/totalArea,y:weightedY/totalArea,area:totalArea} : {x:0,y:0,area:0};
+  }
+
+  function stoneSurface(cells) {
+    // Find the uppermost crossing for the fixed plant anchor.
+    let surface = Infinity;
+    let left = Infinity, right = -Infinity, top = Infinity;
+    let bottom = -Infinity;
+    for (const {polygon} of cells) {
+      polygon.forEach(([x,y],index) => {
+        left = Math.min(left,x);
+        right = Math.max(right,x);
+        top = Math.min(top,y);
+        bottom = Math.max(bottom,y);
+        const [nx,ny] = polygon[(index+1)%polygon.length];
+        if ((x<=0 && nx>0) || (nx<=0 && x>0)) {
+          surface = Math.min(surface,y+(ny-y)*(-x)/(nx-x));
+        }
+      });
+    }
+    return {surface,depth:bottom-surface,left,right,top,bottom};
+  }
+
+  function mapStoneEdges(polygon, transform) {
+    const points = [];
+    for (const [index,[x,y]] of polygon.entries()) {
+      const [nx,ny] = polygon[(index+1)%polygon.length];
+      const steps = Math.max(1,Math.ceil(Math.hypot(nx-x,ny-y)/.065));
+      for (let sample=0;sample<steps;sample++) {
+        const t = sample/steps;
+        points.push(transform(x+(nx-x)*t,y+(ny-y)*t));
+      }
+    }
+    return points;
+  }
+
+  function distortStoneEdges(polygon, seed, strength) {
+    return mapStoneEdges(polygon,(px,py) => {
+      const horizontal = spatialNoise(px*2.8,py*3.9,seed ^ 0x2b131);
+      const vertical = spatialNoise(px*3.2,py*3.4,seed ^ 0x62c61);
+      const chipped = spatialNoise(px*8.4,py*7.2,seed ^ 0x52631);
+      return [
+        px + .12*strength*Math.tanh(px*4)*horizontal,
+        py + strength*(.105*vertical + .02*chipped),
+      ];
+    });
+  }
+
+  function simplifyStoneOutline(polygon) {
+    const points=[...polygon];
+    // Remove closely sampled, nearly straight points so the rounded corners can span the full edges.
+    let changed=true;
+    while (changed && points.length>3) {
+      changed=false;
+      for (let i=points.length-1;i>=0 && points.length>3;i--) {
+        const [x,y]=points[i];
+        const [ax,ay]=points[(i+points.length-1)%points.length];
+        const [bx,by]=points[(i+1)%points.length];
+        const dx=bx-ax,dy=by-ay;
+        const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/Math.max(1e-10,dx*dx+dy*dy)));
+        if (Math.hypot(x-ax-dx*t,y-ay-dy*t)<.014) {
+          points.splice(i,1);
+          changed=true;
+        }
+      }
+    }
+    return points;
+  }
+
+  function roundedStoneContour(points) {
+    const contour=[];
+    if (!points.length) return contour;
+    for (let i=0;i<points.length;i++) {
+      const point=points[i],previous=points[(i+points.length-1)%points.length],next=points[(i+1)%points.length];
+      const inset=neighbor=>{
+        const distance=Math.hypot(neighbor[0]-point[0],neighbor[1]-point[1]);
+        const fraction=Math.min(.36,.075/Math.max(.001,distance));
+        return point.map((coordinate,axis)=>coordinate+(neighbor[axis]-coordinate)*fraction);
+      };
+      const before=inset(previous),after=inset(next);
+      for (let sample=0;sample<=12;sample++) {
+        const t=sample/12,u=1-t;
+        contour.push([u*u*before[0]+2*u*t*point[0]+t*t*after[0],
+          u*u*before[1]+2*u*t*point[1]+t*t*after[1]]);
+      }
+    }
+    return contour;
+  }
+
+  function stoneAttachment(cells,desiredX,lower=false) {
+    let best=null;
+    for (const {renderContour,polygon} of cells) {
+      const points=renderContour || polygon;
+      if (!points.length) continue;
+      const left=Math.min(...points.map(point=>point[0]));
+      const right=Math.max(...points.map(point=>point[0]));
+      const inset=Math.min(.008,(right-left)*.12);
+      const x=Math.max(left+inset,Math.min(right-inset,desiredX));
+      const crossings=[];
+      for (let i=0;i<points.length;i++) {
+        const [a,b]=points[i],[c,d]=points[(i+1)%points.length];
+        if ((a<=x && c>x)||(c<=x && a>x)) crossings.push(b+(d-b)*(x-a)/(c-a));
+      }
+      crossings.sort((a,b)=>a-b);
+      if (crossings.length<2) continue;
+      const edge=lower ? crossings.at(-1) : crossings[0];
+      const depth=lower ? edge-crossings.at(-2) : crossings[1]-edge;
+      const y=edge+(lower?-1:1)*Math.min(.012,depth*.2);
+      const distance=Math.abs(x-desiredX);
+      if (!best || distance<best.distance-1e-7 || Math.abs(distance-best.distance)<1e-7 && (lower ? y>best.y : y<best.y)) {
+        best={x,y,depth,distance};
+      }
+    }
+    return best || {x:desiredX,y:0,depth:0};
+  }
+
+  function traceStonePolygon(points) {
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const point of points.slice(1)) ctx.lineTo(...point);
+    ctx.closePath();
+  }
+
+  function centeredStoneLayout(stone,size,center) {
+    const x=center.x-(stone.left+stone.right)*size/2;
+    const y=center.y-(stone.top+stone.bottom)*size/2;
+    const root=stone.attachment;
+    const overlap=Math.min(14,size*.14,root.depth*size*.4);
+    return {x,y,size,cells:stone.cells,overlap,anchor:{x:x+root.x*size,y:y+root.y*size+overlap}};
+  }
+
+  function prepareSoil(center) {
+    const needsFrame = stoneSeed !== state.seed || stoneCount !== state.soilCells ||
+      stoneDistortion !== state.soilDistortion || stoneStretch !== state.soilStretch;
+    if (needsFrame) {
+      stoneSeed = state.seed;
+      stoneCount = state.soilCells;
+      stoneDistortion = state.soilDistortion;
+      stoneStretch = state.soilStretch;
+      stoneFrame = buildStoneCells(stoneSeed,stoneCount,stoneDistortion,stoneStretch,soilSizeLimit);
+    }
+    if (needsFrame || stoneSize !== state.soilSize) {
+      stoneSize = state.soilSize;
+      stone = stoneSize === soilSizeLimit ? stoneFrame
+        : buildStoneCells(stoneSeed,stoneCount,stoneDistortion,stoneStretch,stoneSize);
+      stoneMinimumDiameter = -1;
+    }
+    const stoneHeight = stoneFrame.bottom-stoneFrame.top;
+    const roomBelow = Math.max(0,drawingArea.clientHeight-center.y-18);
+    const roomAbove = Math.max(0,center.y-18);
+    const room = 2*Math.min(roomAbove,roomBelow)/Math.max(.1,stoneHeight);
+    const attached = isRockPlant(state.plantType);
+    let frameScale = Math.max(0,Math.min(drawingArea.clientWidth*(attached ? .23 : .18),room)) * soilSizeLimit / 100;
+    if (!attached) {
+      const stoneSpan = Math.max(.1,stone.right-stone.left,stone.bottom-stone.top);
+      const initial = centeredStoneLayout(stone,frameScale,center);
+      const plantPixels = plantSpan*projectionScale(initial.anchor);
+      const favorable = favorsPlant(state.seed);
+      const dominantPlantSize = Math.max(drawingArea.clientWidth*.04,plantPixels*(favorable ? .38 : .54));
+      frameScale = Math.min(frameScale,dominantPlantSize/stoneSpan);
+      if (favorable) {
+        const projection=projectionScale(initial.anchor);
+        const widthFactor=state.thickness*relativeGrowth(state.age,.023,1.55)*Math.min(1.4,projection/130);
+        const plantArea=branchAreaFactor*projection*widthFactor+leafCoverageArea*.55;
+        const stoneAreaLimit=Math.max((drawingArea.clientWidth*.028)**2,plantArea*.58);
+        frameScale=Math.min(frameScale,Math.sqrt(stoneAreaLimit/Math.max(.001,stone.centroid.area)));
+      }
+    }
+    const initial = centeredStoneLayout(stone,frameScale,center);
+    const trunkLength = isRockPlant(state.plantType) ? 0 : longestRoot * Math.max(
+      projectionScale(initial.anchor),projectionScale(center));
+    const size = Math.max(frameScale,.05*trunkLength/stoneFrame.smallestLargeDiameter);
+    if (size < 1) return;
+    const minimumDiameter = Math.min(stoneFrame.smallestLargeDiameter,.05*trunkLength/size);
+    if (minimumDiameter !== stoneMinimumDiameter) {
+      stoneMinimumDiameter = minimumDiameter;
+      visibleStone = stone;
+      if (stone.smallestLargeDiameter < minimumDiameter) {
+        visibleStone = stoneFrame;
+        let lower = stoneSize, upper = soilSizeLimit;
+        for (let step=0;step<8;step++) {
+          const midpoint = (lower+upper)/2;
+          const candidate = buildStoneCells(stoneSeed,stoneCount,stoneDistortion,stoneStretch,midpoint);
+          if (candidate.smallestLargeDiameter >= minimumDiameter) {
+            visibleStone = candidate;
+            upper = midpoint;
+          } else {
+            lower = midpoint;
+          }
+        }
+      }
+    }
+
+    return centeredStoneLayout(visibleStone,size,center);
+  }
+
+  function drawSoil(layout,segments,baseColor,topColor,plantBottom,crownTop) {
+    if (!layout) return;
+    const roots=segments.filter(line=>line.parent<0 && line.grown);
+    let transition=null;
+    if (roots.length) {
+      const rootX=roots.reduce((sum,line)=>sum+line.x,0)/roots.length;
+      const rootY=roots.reduce((sum,line)=>sum+line.y,0)/roots.length;
+      const x=(rootX-layout.x)/layout.size;
+      const y=(rootY-layout.y-(isRockPlant(state.plantType) ? 0 : layout.overlap))/layout.size;
+      const base=baseColor.slice(1).match(/../g).map(value=>parseInt(value,16));
+      const top=topColor.slice(1).match(/../g).map(value=>parseInt(value,16));
+      const blend=Math.max(0,Math.min(1,(plantBottom-rootY)/Math.max(1,plantBottom-crownTop)));
+      const color='rgb('+base.map((value,index)=>Math.round(value+(top[index]-value)*blend)).join(',')+')';
+      let dx=visibleStone.centroid.x-x,dy=visibleStone.centroid.y-y;
+      const length=Math.hypot(dx,dy);
+      if (length<.01) { dx=0; dy=1; }
+      else { dx/=length; dy/=length; }
+      let distance=.01;
+      for (const {polygon} of layout.cells) for (const [px,py] of polygon) {
+        distance=Math.max(distance,(px-x)*dx+(py-y)*dy);
+      }
+      transition={start:[x,y],end:[x+dx*distance,y+dy*distance],color};
+    }
+    ctx.save();
+    ctx.translate(layout.x,layout.y);
+    ctx.scale(layout.size,layout.size);
+    ctx.lineWidth = 1.25*pixelRatio/Math.max(.001,ctx.getTransform().a);
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#151515';
+    for (const {polygon,renderContour,color,gradient} of layout.cells) {
+      if (!polygon.length) continue;
+      traceStonePolygon(renderContour || polygon);
+      ctx.strokeStyle = color;
+      if (transition && gradient) {
+        const shading=ctx.createLinearGradient(...transition.start,...transition.end);
+        shading.addColorStop(0,transition.color);
+        shading.addColorStop(.62,gradient.light);
+        shading.addColorStop(1,gradient.dark);
+        ctx.strokeStyle=shading;
+      } else if (gradient) {
+        const shading=ctx.createLinearGradient(...gradient.start,...gradient.end);
+        shading.addColorStop(0,gradient.light);
+        shading.addColorStop(1,gradient.dark);
+        ctx.strokeStyle=shading;
+      }
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function updateOxygen(seconds, foliage) {
+    if (seconds < nextOxygenUpdate) return;
+    nextOxygenUpdate = seconds + .25;
+
+    // The drawing has no physical scale. Use nominal dimensions independent of window size.
+    const metresPerLeafPixel = .035;
+    const leafArea = foliage.reduce((area,leaf) => {
+      if (!leaf) return area;
+      const radius = leaf.radius*metresPerLeafPixel;
+      return area+leafShapeAreas[leaf.shape]*leafLayoutAreas[leaf.arrangement]*radius**2*leaf.lengthScale*leaf.opacity;
+    },0);
+    // Fixed nominal production rate per square metre of leaf area.
+    const production = 18*leafArea;
+    // Convert micromoles of oxygen per second to grams per hour.
+    const gramsPerHour = production*32*3600/1e6;
+    const label = '≈ ' + oxygenFormat.format(gramsPerHour) + ' г/ч';
+    if (oxygenValue.textContent !== label) oxygenValue.textContent = label;
+  }
+
+  function drawGrid() {
+    if (gridCanvas.width !== canvas.width || gridCanvas.height !== canvas.height) {
+      gridCanvas.width = canvas.width;
+      gridCanvas.height = canvas.height;
+      gridCtx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+      gridCtx.fillStyle = '#88888838';
+      for (let y=16;y<height;y+=24) {
+        for (let x=16;x<width;x+=24) gridCtx.fillRect(x,y,1,1);
+      }
+    }
+    screenCtx.drawImage(gridCanvas,0,0,width,height);
+  }
+
+  // Original numeral outlines from Barlow Condensed Black (SIL Open Font License).
+  const clockFontUnits = 1000;
+  const clockGlyphs = {
+    "0":{"advance":459,"bounds":[16,-12,443,712],"path":"M16 206V494Q16 559 42.5 608.5Q69 658 117.5 685.0Q166 712 229 712Q293 712 341.5 685.0Q390 658 416.5 608.5Q443 559 443 494V206Q443 141 416.5 91.5Q390 42 341.5 15.0Q293 -12 229 -12Q166 -12 117.5 15.0Q69 42 42.5 91.5Q16 141 16 206ZM255 195V505Q255 526 248.0 538.5Q241 551 229 551Q218 551 211.0 538.5Q204 526 204 505V195Q204 174 211.0 161.5Q218 149 229 149Q241 149 248.0 161.5Q255 174 255 195Z"},
+    "1":{"advance":303,"bounds":[8,0,283,700],"path":"M104 700H268Q275 700 279.0 696.0Q283 692 283 685V15Q283 8 279.0 4.0Q275 0 268 0H110Q103 0 99.0 4.0Q95 8 95 15V523Q95 529 89 529H23Q16 529 12.0 533.0Q8 537 8 544V660Q8 673 20 677L86 697Q95 700 104 700Z"},
+    "2":{"advance":463,"bounds":[14,0,453,708],"path":"M252 161H438Q445 161 449.0 157.0Q453 153 453 146V15Q453 8 449.0 4.0Q445 0 438 0H33Q26 0 22.0 4.0Q18 8 18 15V150Q18 161 25 169L86 237Q136 292 162.5 323.0Q189 354 210 385Q257 453 257 505Q257 547 231 547Q219 547 211.5 537.5Q204 528 204 512V470Q204 463 200.0 459.0Q196 455 189 455H29Q22 455 18.0 459.0Q14 463 14 470V520Q18 576 47.5 618.5Q77 661 127.0 684.5Q177 708 240 708Q301 708 348.0 682.5Q395 657 421.0 610.5Q447 564 447 504Q447 448 431.0 404.5Q415 361 378 312Q345 268 300.5 221.5Q256 175 249 168Q246 166 247.0 163.5Q248 161 252 161Z"},
+    "3":{"advance":454,"bounds":[14,-8,437,700],"path":"M437 685V551Q437 540 430 532L327 424Q325 422 325.5 419.5Q326 417 330 417Q376 413 406.5 372.5Q437 332 437 276V172Q437 120 410.5 79.0Q384 38 337.0 15.0Q290 -8 230 -8Q167 -8 118.0 15.0Q69 38 41.5 79.0Q14 120 14 172V217Q14 224 18.0 228.0Q22 232 29 232H187Q194 232 198.0 228.0Q202 224 202 217V190Q202 173 209.5 163.0Q217 153 230 153Q243 153 251.0 163.5Q259 174 259 190V303Q259 319 251.0 329.5Q243 340 230 340Q214 340 195 323Q188 318 184 318Q179 318 174 323L94 406Q90 410 90 416Q90 423 95 427L205 533Q208 535 207.0 537.5Q206 540 202 540H45Q38 540 34.0 544.0Q30 548 30 555V685Q30 692 34.0 696.0Q38 700 45 700H422Q429 700 433.0 696.0Q437 692 437 685Z"},
+    "4":{"advance":530,"bounds":[8,0,522,700],"path":"M522 322V182Q522 175 518.0 171.0Q514 167 507 167H477Q471 167 471 161V15Q471 8 467.0 4.0Q463 0 456 0H298Q291 0 287.0 4.0Q283 8 283 15V161Q283 167 277 167H23Q16 167 12.0 171.0Q8 175 8 182V293Q8 302 11 311L132 688Q136 700 149 700H318Q326 700 329.5 695.5Q333 691 331 683L228 344Q227 337 233 337H277Q283 337 283 343V411Q283 418 287.0 422.0Q291 426 298 426H456Q463 426 467.0 422.0Q471 418 471 411V343Q471 337 477 337H507Q514 337 518.0 333.0Q522 329 522 322Z"},
+    "5":{"advance":459,"bounds":[17,-8,445,700],"path":"M445 260V171Q445 87 387.0 39.5Q329 -8 231 -8Q141 -8 85.5 35.0Q30 78 20 164L18 189Q18 204 33 204H191Q206 204 207 192Q207 183 208 180Q212 152 231 152Q243 152 250.0 161.0Q257 170 257 184V250Q257 264 250.0 273.0Q243 282 231 282Q215 282 208 270Q204 263 201.0 260.0Q198 257 192 257H32Q25 257 21.0 261.0Q17 265 17 272V685Q17 692 21.0 696.0Q25 700 32 700H428Q435 700 439.0 696.0Q443 692 443 685V554Q443 547 439.0 543.0Q435 539 428 539H211Q205 539 205 533V419Q205 415 207.0 414.0Q209 413 212 415Q228 429 248.5 436.5Q269 444 291 444Q362 444 403.5 394.5Q445 345 445 260Z"},
+    "6":{"advance":460,"bounds":[16.983193277310924,-8,446,708],"path":"M446 260V171Q446 87 388.0 39.5Q330 -8 232 -8Q141 -8 84.5 35.0Q28 78 21 164Q19 188 19 204L17 524Q16 609 74.5 658.5Q133 708 229 708Q322 708 379.5 658.0Q437 608 437 524V485Q437 478 433.0 474.0Q429 470 422 470H264Q257 470 253.0 474.0Q249 478 249 485V511Q249 525 242.5 534.0Q236 543 229 543Q219 543 212.5 534.0Q206 525 206 511V419Q206 415 208.0 414.0Q210 413 213 415Q229 429 249.5 436.5Q270 444 292 444Q363 444 404.5 394.5Q446 345 446 260ZM231 312Q220 312 213.0 303.0Q206 294 206 280V184Q206 170 213.0 161.0Q220 152 231 152Q242 152 248.5 161.0Q255 170 255 184V280Q255 294 248.5 303.0Q242 312 231 312Z"},
+    "7":{"advance":435,"bounds":[6,0,429,700],"path":"M71 17 229 532Q230 539 224 539H163Q157 539 157 533V505Q157 498 153.0 494.0Q149 490 142 490H21Q14 490 10.0 494.0Q6 498 6 505L7 685Q7 692 11.0 696.0Q15 700 22 700H414Q421 700 425.0 696.0Q429 692 429 685V548Q429 539 426 530L266 12Q263 0 249 0H84Q76 0 72.5 4.5Q69 9 71 17Z"},
+    "8":{"advance":452,"bounds":[16,-8,436,715],"path":"M370 357Q402 337 419 298Q436 256 436 207Q436 160 419 117Q396 60 344.5 26.0Q293 -8 226 -8Q158 -8 106.5 25.5Q55 59 32 117Q16 158 16 207Q16 259 32 298Q47 334 80 356Q86 361 81 364Q48 389 32 427Q16 466 16 513Q16 562 32 600Q55 653 107.0 684.0Q159 715 226 715Q292 715 344.0 685.5Q396 656 419 600Q436 560 436 513Q436 468 419 427Q404 391 370 365Q365 362 370 357ZM226 429Q237 429 244.0 440.0Q251 451 251 469V515Q251 532 244.0 543.0Q237 554 226 554Q215 554 208.0 543.0Q201 532 201 515V469Q201 451 208.0 440.0Q215 429 226 429ZM226 288Q215 288 208.0 277.0Q201 266 201 248V192Q201 175 208.0 164.0Q215 153 226 153Q237 153 244.0 164.0Q251 175 251 192V248Q251 266 244.0 277.0Q237 288 226 288Z"},
+    "9":{"advance":456,"bounds":[10,-8,439.01680672268907,708],"path":"M227 -8Q134 -8 76.5 42.0Q19 92 19 176V215Q19 222 23.0 226.0Q27 230 34 230H192Q199 230 203.0 226.0Q207 222 207 215V189Q207 175 213.5 166.0Q220 157 227 157Q237 157 243.5 166.0Q250 175 250 189V281Q250 285 248.0 286.0Q246 287 243 285Q208 256 164 256Q93 256 51.5 305.5Q10 355 10 440V529Q10 613 68.0 660.5Q126 708 224 708Q315 708 371.5 665.0Q428 622 435 536Q437 512 437 496L439 176Q440 91 381.5 41.5Q323 -8 227 -8ZM250 420V516Q250 530 243.0 539.0Q236 548 225 548Q214 548 207.5 539.0Q201 530 201 516V420Q201 406 207.5 397.0Q214 388 225 388Q236 388 243.0 397.0Q250 406 250 420Z"},
+    ":":{"advance":318,"bounds":[67,0,255,510],"path":"M67 416Q67 458 93.5 484.0Q120 510 161 510Q202 510 228.5 484.0Q255 458 255 416Q255 376 228.0 349.0Q201 322 161 322Q120 322 93.5 348.5Q67 375 67 416ZM67 94Q67 136 93.5 162.0Q120 188 161 188Q202 188 228.5 162.0Q255 136 255 94Q255 54 228.0 27.0Q201 0 161 0Q120 0 93.5 26.5Q67 53 67 94Z"}
+  };
+  const clockGlyphPaths = Object.fromEntries(Object.entries(clockGlyphs).map(([digit,glyph])=>[digit,new Path2D(glyph.path)]));
+
+  function combinedMassCenter(rockCenter,rockLayout,segments,foliage) {
+    let area=rockLayout ? visibleStone.centroid.area*rockLayout.size**2 : 0;
+    let x=rockCenter.x*area, y=rockCenter.y*area;
+    for (const line of segments) {
+      if (!line.grown) continue;
+      const weight=Math.hypot(line.endX-line.x,line.endY-line.y)*line.lineWidth;
+      area+=weight;
+      x+=(line.x+line.endX)/2*weight;
+      y+=(line.y+line.endY)/2*weight;
+    }
+    for (const leaf of foliage) {
+      if (!leaf) continue;
+      const weight=leafShapeAreas[leaf.shape]*leafLayoutAreas[leaf.arrangement]*leaf.radius**2*leaf.lengthScale*leaf.opacity;
+      area+=weight;
+      x+=leaf.x*weight;
+      y+=leaf.y*weight;
+    }
+    return area ? {x:x/area,y:y/area} : rockCenter;
+  }
+
+  function compositionFrame(origin,rockLayout,target,segments,foliage) {
+    if (sceneFrame) return sceneFrame;
+    const rockCenter=rockLayout ? {x:rockLayout.x+visibleStone.centroid.x*rockLayout.size,
+      y:rockLayout.y+visibleStone.centroid.y*rockLayout.size} : origin;
+    if (segments && foliage) {
+      const {x:cx,y:cy}=combinedMassCenter(rockCenter,rockLayout,segments,foliage);
+      let left=cx,right=cx,top=cy,bottom=cy;
+      if (rockLayout) {
+        left=rockLayout.x+visibleStone.left*rockLayout.size;
+        right=rockLayout.x+visibleStone.right*rockLayout.size;
+        top=rockLayout.y+visibleStone.top*rockLayout.size;
+        bottom=rockLayout.y+visibleStone.bottom*rockLayout.size;
+      }
+      for (const line of segments) {
+        if (!line.grown) continue;
+        const margin=line.lineWidth*.68;
+        const curves=line.curves ||= branchCurves(line,segments[line.parent],state.smoothing/100,state.lineNoise/100);
+        for (const curve of curves) for (const point of curve) {
+          left=Math.min(left,point.x-margin); right=Math.max(right,point.x+margin);
+          top=Math.min(top,point.y-margin); bottom=Math.max(bottom,point.y+margin);
+        }
+      }
+      for (const leaf of foliage) {
+        if (!leaf) continue;
+        const [halfWidth,halfHeight]=leafShapeExtents[leaf.shape];
+        const cosine=Math.cos(leaf.angle), sine=Math.sin(leaf.angle);
+        for (const part of leafLayouts[leaf.arrangement]) {
+          const x=leaf.x+leaf.radius*(part.x*cosine-part.y*leaf.side*sine);
+          const y=leaf.y+leaf.radius*(part.x*sine+part.y*leaf.side*cosine);
+          const angle=leaf.angle+part.angle*leaf.side;
+          const scale=leaf.radius*part.scale;
+          const w=halfWidth*leaf.lengthScale*scale, h=halfHeight*scale;
+          const a=Math.abs(Math.cos(angle)), b=Math.abs(Math.sin(angle));
+          const horizontal=leaf.shape === 'circle' ? Math.hypot(w*a,h*b) : w*a+h*b;
+          const vertical=leaf.shape === 'circle' ? Math.hypot(w*b,h*a) : w*b+h*a;
+          left=Math.min(left,x-horizontal); right=Math.max(right,x+horizontal);
+          top=Math.min(top,y-vertical); bottom=Math.max(bottom,y+vertical);
+        }
+      }
+      const aspect=(right-left)/Math.max(1,bottom-top);
+      const horizontal=aspect>1.2;
+      const vertical=aspect<1/1.2;
+      const paddingX=Math.min(32,drawingArea.clientWidth*(horizontal ? .018 : vertical ? .045 : .03));
+      const paddingY=Math.max(18,Math.min(36,drawingArea.clientHeight*(vertical ? .022 : horizontal ? .045 : .03)));
+      const widthLimit=Math.max(1,drawingArea.clientWidth-2*paddingX)/Math.max(1,right-left);
+      const heightLimit=Math.max(1,drawingArea.clientHeight-2*paddingY)/Math.max(1,bottom-top);
+      const scale=Math.min(widthLimit,heightLimit);
+      // Use the full available dimensions, then position the mass as close to the center as the edges allow.
+      const x=Math.max(paddingX-left*scale,Math.min(drawingArea.clientWidth-paddingX-right*scale,target.x-cx*scale));
+      const y=Math.max(paddingY-top*scale,Math.min(drawingArea.clientHeight-paddingY-bottom*scale,target.y-cy*scale));
+      sceneFrame={x,y,scale};
+      return sceneFrame;
+    }
+    return {x:target.x-rockCenter.x,y:target.y-rockCenter.y,scale:1};
+  }
+
+  let clockDigits = null;
+  let previousClockDigits = null;
+  let clockTransitionStart = 0;
+  let shuffleFrame = null;
+
+  function clockLayout(center) {
+    const areaWidth=drawingArea.clientWidth;
+    const fontSize=Math.min(areaWidth*.27,drawingArea.clientHeight*.38);
+    const offset=Math.min(areaWidth*.19,fontSize*.82);
+    const scale=fontSize/clockFontUnits;
+    const zero=clockGlyphs['0'].bounds;
+    const baseline=center.y+(zero[1]+zero[3])*scale/2;
+    const digitWidth=Math.max(...Array.from('0123456789',digit=>clockGlyphs[digit].advance))*scale;
+    const stride=digitWidth-fontSize*.018;
+    const positions=[center.x-offset-stride/2,center.x-offset+stride/2,
+      center.x+offset-stride/2,center.x+offset+stride/2];
+    return {fontSize,scale,zero,baseline,digitWidth,positions};
+  }
+
+  function positionPlantWidgets(frame,center,segments,foliage,rockLayout) {
+    if (shuffleFrame === frame) return;
+    shuffleFrame=frame;
+    const {scale,zero,baseline,digitWidth,positions}=clockLayout(center);
+    const clock={left:positions[0]-digitWidth/2,right:positions[3]+digitWidth/2,
+      top:baseline-zero[3]*scale-4,bottom:baseline-zero[1]*scale+4};
+    const toScreen=point=>({x:frame.x+point.x*frame.scale,y:frame.y+point.y*frame.scale});
+    const plantPoints=foliage.filter(Boolean);
+    for (const line of segments) {
+      if (line.grown) plantPoints.push({x:(line.x+line.endX)/2,y:(line.y+line.endY)/2});
+    }
+    const coveredByStone=point=>{
+      if (!rockLayout || state.plantType==='vine') return false;
+      const x=(point.x-rockLayout.x)/rockLayout.size,y=(point.y-rockLayout.y)/rockLayout.size;
+      return rockLayout.cells.some(({polygon,renderContour})=>{
+        const contour=renderContour || polygon;
+        let inside=false;
+        for (let i=0,j=contour.length-1;i<contour.length;j=i++) {
+          const [ax,ay]=contour[i],[bx,by]=contour[j];
+          if ((ay>y)!==(by>y) && x<(bx-ax)*(y-ay)/(by-ay)+ax) inside=!inside;
+        }
+        return inside;
+      });
+    };
+    const candidates=plantPoints.filter(point=>!coveredByStone(point)).map(toScreen);
+    const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+    function place(widgetWidth,widgetHeight) {
+      const halfWidth=widgetWidth/2,halfHeight=widgetHeight/2;
+      const marginX=halfWidth+6,marginY=halfHeight+6;
+      const maxX=drawingArea.clientWidth-marginX,maxY=drawingArea.clientHeight-marginY;
+      const left=clock.left-marginX,right=clock.right+marginX;
+      const top=clock.top-marginY,bottom=clock.bottom+marginY;
+      const onScreen=p=>p.x>=marginX && p.x<=maxX && p.y>=marginY && p.y<=maxY;
+      const clearClock=p=>p.x<=left || p.x>=right || p.y<=top || p.y>=bottom;
+      const valid=p=>onScreen(p)&&clearClock(p);
+      const available=candidates.filter(valid);
+      const fraction=random(state.seed,963721);
+      let point=available[Math.floor(fraction*available.length)];
+      if (!point) {
+        // Place an obscured plant's widget at the closest available edge of the clock.
+        const target=candidates[Math.floor(fraction*candidates.length)] || center;
+        const x=clamp(target.x,marginX,maxX),y=clamp(target.y,marginY,maxY);
+        const fallback=[{x,y:top},{x,y:bottom},{x:left,y},{x:right,y},
+          {x:marginX,y:marginY},{x:maxX,y:marginY},{x:marginX,y:maxY},{x:maxX,y:maxY}].filter(valid);
+        point=fallback.sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0] || {x:maxX,y:marginY};
+      }
+      main.style.setProperty('--widgets-x',`${point.x}px`);
+      main.style.setProperty('--widgets-y',`${point.y}px`);
+    }
+    const main=canvas.parentElement;
+    place(byId('oxygen').offsetWidth+36,36);
+  }
+
+  function drawClockGlyph(digit,x,baseline,scale) {
+    const glyph=clockGlyphs[digit];
+    screenCtx.save();
+    screenCtx.translate(x-glyph.advance*scale/2,baseline);
+    screenCtx.scale(scale,-scale);
+    screenCtx.fill(clockGlyphPaths[digit]);
+    screenCtx.restore();
+  }
+
+  function drawClock(center,now,foreground=true) {
+    const hours=String(now.getHours()).padStart(2,'0');
+    const minutes=String(now.getMinutes()).padStart(2,'0');
+    const {fontSize,scale,zero,baseline,digitWidth,positions}=clockLayout(center);
+    screenCtx.save();
+    screenCtx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+    screenCtx.fillStyle='#ffffff';
+    if (!foreground) {
+      drawClockGlyph(':',center.x,baseline,scale);
+      screenCtx.restore();
+      return;
+    }
+    const time=hours+minutes;
+    const timestamp=performance.now();
+    if (clockDigits !== time) {
+      previousClockDigits=clockDigits && now.getSeconds()<2 && !reducedMotion.matches ? clockDigits : null;
+      clockDigits=time;
+      clockTransitionStart=timestamp;
+    }
+    const progress=previousClockDigits ? smoothstep((timestamp-clockTransitionStart)/650) : 1;
+    if (progress>=1) previousClockDigits=null;
+    const travel=fontSize*.42;
+    for (let i=0;i<clockDigits.length;i++) {
+      const digit=clockDigits[i],previous=previousClockDigits?.[i];
+      if (previous && previous!==digit) {
+        screenCtx.save();
+        screenCtx.beginPath();
+        screenCtx.rect(positions[i]-digitWidth/2,baseline-zero[3]*scale-3,digitWidth,
+          (zero[3]-zero[1])*scale+6);
+        screenCtx.clip();
+        screenCtx.globalAlpha=1-progress;
+        drawClockGlyph(previous,positions[i],baseline-travel*progress,scale);
+        screenCtx.globalAlpha=progress;
+        drawClockGlyph(digit,positions[i],baseline+travel*(1-progress),scale);
+        screenCtx.restore();
+      } else drawClockGlyph(digit,positions[i],baseline,scale);
+    }
+    screenCtx.restore();
+  }
+
+  function drawFlock(seconds) {
+    if (flockSeed !== state.seed) {
+      flockSeed = state.seed;
+      flockTime = null;
+      const presence = random(flockSeed,90001);
+      const size = random(flockSeed,90002);
+      const particleCount = presence < .65 ? 0 : presence < .87
+        ? 2+Math.floor(size*4) : 6+Math.floor(size*13);
+      flock = Array.from({length:particleCount},(_,i) => {
+        const angle = random(flockSeed,90100+i)*Math.PI*2;
+        const distance = .35+.65*random(flockSeed,90200+i);
+        return {x:Math.cos(angle)*distance,y:Math.sin(angle)*distance,
+          vx:-Math.sin(angle)*.15,vy:Math.cos(angle)*.15,
+          radius:1.5+random(flockSeed,90300+i)*1.65,
+          opacity:.25+random(flockSeed,90400+i)*.4};
+      });
+    }
+    if (!flock.length) return;
+    const dt = reducedMotion.matches || flockTime === null ? 0 : Math.min(.05,Math.max(0,seconds-flockTime));
+    flockTime = seconds;
+    if (dt) {
+      // Local separation, alignment and cohesion create a loose, changing flock.
+      const targetX = .56*spatialNoise(seconds*.045,1,flockSeed);
+      const targetY = .56*spatialNoise(seconds*.045,9,flockSeed);
+      flock = flock.map((p,index) => {
+        let ax = (targetX-p.x)*.055, ay = (targetY-p.y)*.055;
+        let sx=0, sy=0, vx=0, vy=0, neighbors=0;
+        for (const q of flock) {
+          if (q === p) continue;
+          const dx=q.x-p.x, dy=q.y-p.y;
+          const distance=Math.hypot(dx,dy);
+          if (distance < .42) {
+            sx+=dx; sy+=dy; vx+=q.vx; vy+=q.vy; neighbors++;
+            if (distance < .16 && distance > .001) {
+              const repel=(.16-distance)*1.8/distance;
+              ax-=dx*repel; ay-=dy*repel;
+            }
+          }
+        }
+        if (neighbors) {
+          ax+=sx/neighbors*.13+(vx/neighbors-p.vx)*.48;
+          ay+=sy/neighbors*.13+(vy/neighbors-p.vy)*.48;
+        }
+        ax+=.12*spatialNoise(seconds*.14,index*.73,flockSeed^0x713);
+        ay+=.12*spatialNoise(seconds*.14,index*.73,flockSeed^0x921);
+        const distance=Math.hypot(p.x,p.y);
+        if (distance > .94) {
+          ax-=p.x*(distance-.94)*.7;
+          ay-=p.y*(distance-.94)*.7;
+        }
+        let nextX=p.vx+ax*dt, nextY=p.vy+ay*dt;
+        const speed=Math.hypot(nextX,nextY);
+        if (speed > .001) {
+          const limit=Math.max(.09,Math.min(.27,speed))/speed;
+          nextX*=limit; nextY*=limit;
+        }
+        return {...p,x:p.x+nextX*dt,y:p.y+nextY*dt,vx:nextX,vy:nextY};
+      });
+    }
+    const areaWidth=drawingArea.clientWidth, areaHeight=drawingArea.clientHeight;
+    const centerX=areaWidth/2, centerY=areaHeight/2;
+    const radiusX=areaWidth*.31, radiusY=areaHeight*.31;
+    screenCtx.save();
+    screenCtx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+    screenCtx.fillStyle='#b9b9b9';
+    for (const p of flock) {
+      screenCtx.globalAlpha=p.opacity;
+      screenCtx.beginPath();
+      screenCtx.arc(centerX+p.x*radiusX,centerY+p.y*radiusY,p.radius,0,Math.PI*2);
+      screenCtx.fill();
+    }
+    screenCtx.restore();
+  }
+
+  let lastRenderErrorSeed = null;
+
+  function draw(seconds = performance.now() / 1000) {
+    if (!width || !height) return;
+    try {
+      drawFrame(seconds);
+      lastRenderErrorSeed = null;
+    } catch (error) {
+      if (lastRenderErrorSeed !== state.seed) {
+        console.error('Plant render failed',state.seed,error);
+        lastRenderErrorSeed = state.seed;
+      }
+      ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+      ctx.globalAlpha = 1;
+      ctx.clearRect(0,0,width,height);
+      drawGrid();
+      const now=new Date();
+      const clockCenter={x:drawingArea.clientWidth/2,y:drawingArea.clientHeight/2};
+      drawClock(clockCenter,now,false);
+      drawClock(clockCenter,now);
+    }
+  }
+
+  function drawFrame(seconds) {
+    if (!width || !height) return;
+    ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+    ctx.clearRect(0,0,width,height);
+    drawGrid();
+    const center = plantOrigin();
+    const lift = reducedMotion.matches ? 0 : Math.min(14,height*.016)*Math.sin(seconds*2*Math.PI/26);
+    const now=new Date();
+    const canvasCenter={x:drawingArea.clientWidth/2,y:drawingArea.clientHeight/2};
+    drawClock(canvasCenter,now,false);
+    ctx.lineCap = 'round';
+    if (growthStart !== null && seconds >= growthStart + growthDuration) finishGrowth();
+    const rockLayout = prepareSoil(center);
+    const origin = rockLayout?.anchor || center;
+    const attachedToRock = isRockPlant(state.plantType);
+    const previousFrame=compositionFrame(origin,rockLayout,canvasCenter);
+    const cursor={...pointer,x:(pointer.x-previousFrame.x)/previousFrame.scale,y:(pointer.y-previousFrame.y)/previousFrame.scale,
+      vx:pointer.vx/previousFrame.scale,vy:pointer.vy/previousFrame.scale};
+    const {segments,foliage} = paths(seconds,origin,attachedToRock ? rockLayout : null,lift/previousFrame.scale,cursor);
+    const frame=compositionFrame(origin,rockLayout,canvasCenter,segments,foliage);
+    positionPlantWidgets(frame,canvasCenter,segments,foliage,rockLayout);
+    const localLift=lift/frame.scale;
+    ctx.translate(frame.x,frame.y+lift);
+    ctx.scale(frame.scale,frame.scale);
+    updateOxygen(seconds,foliage);
+    if (growthStart === null) advanceLeafFall(seconds,foliage);
+    shakeLeaves(seconds,foliage,localLift,cursor);
+    const smoothing = state.smoothing / 100;
+    const noise = state.lineNoise / 100;
+    const baseColor = trunkBasePalette[Math.floor(random(state.seed,61101)*trunkBasePalette.length)];
+    const topColor = random(state.seed,61102) < .8
+      ? plantPalette[2+Math.floor(random(state.seed,61103)*3)]
+      : '#4d9875';
+    const crownTop = segments.reduce((top,line) =>
+      line.grown ? Math.min(top,line.y,line.endY) : top,origin.y);
+    const plantBottom = segments.reduce((bottom,line) =>
+      line.grown ? Math.max(bottom,line.y,line.endY) : bottom,origin.y);
+    const gradient = ctx.createLinearGradient(0,plantBottom,0,Math.min(plantBottom-1,crownTop));
+    gradient.addColorStop(0,baseColor);
+    gradient.addColorStop(1,topColor);
+    ctx.strokeStyle = gradient;
+    const vineOnTop = state.plantType === 'vine';
+    if (vineOnTop) {
+      const branchColor = ctx.strokeStyle;
+      drawSoil(rockLayout,segments,baseColor,topColor,plantBottom,crownTop);
+      ctx.strokeStyle = branchColor;
+    }
+    ctx.fillStyle = ctx.strokeStyle;
+    for (const line of segments) {
+      if (!line.grown) continue;
+      drawBranch(line,segments[line.parent],smoothing,noise);
+    }
+    for (const leaf of foliage) {
+      if (!leaf) continue;
+      const particle = cursorLeaves.get(leaf.id) || (fallingLeaf?.id === leaf.id ? fallingLeaf : null);
+      const recovery = particle ? smoothstep((seconds-particle.start-particle.duration)/1.2) : 1;
+      if (!recovery) continue;
+      drawLeaf(leaf.x,leaf.y,leaf,leaf.opacity*recovery);
+    }
+    drawFallingLeaf(seconds);
+    for (const particle of cursorLeaves.values()) drawFallingLeaf(seconds,particle);
+    ctx.globalAlpha = 1;
+    if (!vineOnTop) drawSoil(rockLayout,segments,baseColor,topColor,plantBottom,crownTop);
+    drawFlock(seconds);
+    drawClock(canvasCenter,now);
+  }
+
+  function animate(timestamp) {
+    if (timestamp-lastFrame >= 1000/30-2) {
+      lastFrame = timestamp;
+      draw(timestamp/1000);
+    }
+    animation = hasMotion() ? requestAnimationFrame(animate) : 0;
+  }
+
+  function updateAnimation() {
+    const moving = hasMotion();
+    if (moving) {
+      if (!animation) {
+        draw();
+        animation = requestAnimationFrame(animate);
+      }
+      return;
+    }
+    if (!moving && animation) {
+      cancelAnimationFrame(animation);
+      animation = 0;
+    }
+    draw();
+  }
+
+  growthButton.disabled = reducedMotion.matches;
+  growthButton.addEventListener('click', () => {
+    if (growthStart !== null) {
+      finishGrowth();
+    } else {
+      growthStart = performance.now() / 1000;
+      fallingLeaf = null;
+      nextLeafFall = 0;
+      growthButton.textContent = 'Показать взрослое дерево';
+    }
+    publishUI();
+    updateAnimation();
+  });
+
+  reducedMotion.addEventListener('change', () => {
+    growthButton.disabled = reducedMotion.matches;
+    if (reducedMotion.matches) finishGrowth();
+    publishUI();
+    fitTree();
+    updateAnimation();
+  });
+
+  const uiListeners = new Set();
+  let uiSnapshot;
+  function publishUI() {
+    uiSnapshot = {...state, growthActive:growthStart !== null, reducedMotion:reducedMotion.matches};
+    for (const listener of uiListeners) listener();
+  }
+
+  function applySettings(rebuild, refit = true, resite = false) {
+    if (rebuild) {
+      sceneFrame = null;
+      if (growthStart !== null) finishGrowth();
+      tree = buildPlant(state);
+      longestRoot = tree.reduce((length,line) => line.parent < 0 ? Math.max(length,line.length) : length,0);
+      branchAreaFactor = tree.reduce((area,line) => area+line.length*line.radius,0);
+      let left=0,right=0,top=0,bottom=0;
+      for (const line of tree) {
+        left=Math.min(left,line.x,line.endX); right=Math.max(right,line.x,line.endX);
+        top=Math.min(top,line.y,line.endY); bottom=Math.max(bottom,line.y,line.endY);
+      }
+      plantSpan = Math.max(right-left,bottom-top);
+      cursorBends = [];
+      cursorVelocities = [];
+    }
+    if (rebuild || resite) {
+      cursorLeaves.clear();
+      fallingLeaf = null;
+      nextLeafFall = 0;
+      leafSites = collectLeafSites();
+    }
+    if (refit) fitTree();
+    updateLeaves();
+    for (const [key,,,,,,unit] of definitions) {
+      byId(key).value = state[key];
+      byId(key + '-value').textContent = number.format(state[key]) + unit;
+    }
+    byId('foliage-season').value = state.foliageSeason;
+    byId('leaf-shape').value = state.leafShape;
+    byId('leaf-arrangement').value = state.leafArrangement;
+    byId('plant-type').value = state.plantType;
+    byId('crown').value = state.crown;
+    const treeGeometry = hasTreeGeometry(state.plantType);
+    const crownGeometry = hasCrownGeometry(state.plantType);
+    byId('crown').closest('label').hidden = !crownGeometry;
+    byId('sides-control').hidden = !crownGeometry || state.crown !== 'polygon';
+    byId('sides').value = state.sides;
+    byId('sides-value').textContent = state.sides;
+    byId('distortion').closest('label').hidden = !crownGeometry || state.crown === 'free';
+    for (const key of ['angle','ratio','asymmetry','leader','exponent','crownNoise']) {
+      byId(key).closest('label').hidden = !treeGeometry;
+    }
+    for (const [key,label,shootLabel] of [
+      ['plantHeight','Высота ствола','Длина побегов'],
+      ['thickness','Толщина ствола','Толщина побегов'],
+      ['stemDeviation','Отклонение стволов','Отклонение побегов'],
+    ]) byId(key).closest('label').querySelector('span').textContent = treeGeometry ? label : shootLabel;
+    byId('wind-source').value = state.windSource;
+    byId('wind-direction').value = String(state.windDirection);
+    byId('wind-direction').disabled = state.windSource === 'weather';
+    byId('wind').disabled = byId('windSteadiness').disabled = state.windSource === 'weather';
+    byId('seed').textContent = String(state.seed);
+    write(settingsKey, {...state,foliageSeasonRevision:1});
+    publishUI();
+    updateAnimation();
+  }
+
+  for (const [group, controls] of Object.entries(fields)) {
+    for (const [key,label,min,max,step] of controls) {
+      const control = document.createElement('label');
+      control.className = 'control';
+      control.innerHTML = '<span>'+label+'</span><output class="value" id="'+key+'-value" for="'+key+'"></output><input id="'+key+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'">';
+      if (key === 'windSteadiness') {
+        const scaleHint = document.createElement('span');
+        scaleHint.className = 'wind-hint';
+        scaleHint.textContent = 'Порывами — постоянно';
+        control.append(scaleHint);
+      }
+      byId(group).append(control);
+      byId(key).addEventListener('input', event => {
+        state[key] = event.target.valueAsNumber;
+        const rebuild = group === 'geometry' || group === 'growth' || group === 'noise' || (group === 'soil' && isRockPlant(state.plantType));
+        const resite = ['leafLevels','leafSpread','leafInternode'].includes(key);
+        applySettings(rebuild,rebuild && !['age','plantHeight'].includes(key),resite);
+      });
+    }
+  }
+
+  for (const [id,key,options] of [
+    ['leaf-shape','leafShape',leafShapes],['leaf-arrangement','leafArrangement',leafArrangements],
+  ]) {
+    const select = byId(id);
+    for (const [value,label] of options) select.append(new Option(label,value));
+    select.addEventListener('change',event => {
+      state[key] = event.target.value;
+      cursorLeaves.clear();
+      fallingLeaf = null;
+      nextLeafFall = 0;
+      applySettings(false,false);
+    });
+  }
+
+  byId('foliage-season').addEventListener('change', event => {
+    state.foliageSeason = event.target.value;
+    season = currentFoliageSeason();
+    fallingLeaf = null;
+    nextLeafFall = 0;
+    applySettings(false,false);
+  });
+
+  for (const [value,label] of plantTypes) byId('plant-type').append(new Option(label,value));
+  byId('plant-type').addEventListener('change', event => {
+    state.plantType = event.target.value;
+    applySettings(true);
+  });
+
+  byId('crown').addEventListener('change', event => {
+    state.crown = event.target.value;
+    applySettings(true);
+  });
+  byId('sides').addEventListener('input', event => {
+    state.sides = event.target.valueAsNumber;
+    applySettings(true);
+  });
+  byId('wind-direction').addEventListener('change', event => {
+    state.windDirection = Number(event.target.value);
+    applySettings(false,false);
+  });
+
+  byId('wind-source').addEventListener('change', event => {
+    const start = performance.now() / 1000;
+    const from = windAt(start);
+    state.windSource = event.target.value;
+    if (state.windSource === 'weather') {
+      weatherTransition = latestWeatherWind ? {start,from,to:latestWeatherWind} : null;
+    }
+    showWeather(lastWeather);
+    applySettings(false,false);
+  });
+
+  byId('shape-preset').addEventListener('click', () => {
+    state = {...state,...shapePreset};
+    applySettings(true);
+  });
+
+  function randomizeSettings(previous) {
+    const next = {...previous,seed:(previous.seed + 1) >>> 0};
+    const favorable = favorsPlant(next.seed);
+    const fullerRanges = {age:[40,120],plantHeight:[85,110],depth:[7,12],density:[72,100],
+      leafSize:[10,24],leafLevels:[2,4],leafSpread:[45,100],leafInternode:[4,48],soilSize:[5,35],soilCells:[1,4]};
+    const formFields = [...fields.geometry,...fields.growth,...fields.soil,...fields.noise,...fields.lines,...fields.foliage];
+    for (const [key,,min,max,step] of formFields) {
+      // Keep enough levels to draw a crown, and retain visible foliage in its growing season.
+      const [lower,upper] = favorable && fullerRanges[key] ? fullerRanges[key]
+        : [key === 'depth' ? 6 : key === 'density' ? 35 : min,max];
+      const count = Math.round((upper - lower) / step) + 1;
+      const previousIndex = Math.round((previous[key] - lower) / step);
+      const withinRange = previousIndex >= 0 && previousIndex < count;
+      let index = Math.floor(Math.random() * (count - Number(withinRange)));
+      if (withinRange && index >= previousIndex) index++;
+      next[key] = Number((lower + index * step).toFixed(2));
+    }
+    const otherPlants = plantTypes.filter(([key]) => key !== previous.plantType);
+    next.plantType = otherPlants[Math.floor(Math.random()*otherPlants.length)][0];
+    const otherCrowns = crownTypes.filter(crown => crown !== previous.crown);
+    next.crown = otherCrowns[Math.floor(Math.random() * otherCrowns.length)];
+    const otherShapes = leafShapes.filter(([key]) => key !== previous.leafShape);
+    const otherArrangements = leafArrangements.filter(([key]) => key !== previous.leafArrangement);
+    next.leafShape = otherShapes[Math.floor(Math.random()*otherShapes.length)][0];
+    next.leafArrangement = otherArrangements[Math.floor(Math.random()*otherArrangements.length)][0];
+    const sides = 3 + Math.floor(Math.random() * 9);
+    next.sides = sides < previous.sides ? sides : sides + 1;
+    return next;
+  }
+
+  function nextVariant() {
+    state = randomizeSettings(state);
+    applySettings(true);
+  }
+  byId('shuffle').addEventListener('click', nextVariant);
+
+  window.fractalTreeUI = {
+    fields,plantTypes,leafShapes,leafArrangements,
+    getSnapshot: () => uiSnapshot,
+    subscribe(listener) {
+      uiListeners.add(listener);
+      return () => uiListeners.delete(listener);
+    },
+    change(id,value) {
+      const input = byId(id);
+      if (!input || input.disabled) return;
+      input.value = String(value);
+      input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input',{bubbles:true}));
+    },
+    action(id) { byId(id)?.click(); },
+  };
+  applySettings(true);
+  new ResizeObserver(([entry]) => {
+    ({width,height} = entry.contentRect);
+    sceneFrame = null;
+    pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width*pixelRatio);
+    canvas.height = Math.round(height*pixelRatio);
+    draw();
+  }).observe(canvas.parentElement);
+  byId('weather-city').textContent = weatherCity.name;
+  refreshWeather();
+  let clockMinute = Math.floor(Date.now()/60000);
+  let minuteTimer;
+  function syncClockMinute() {
+    const minute = Math.floor(Date.now()/60000);
+    try {
+      if (minute !== clockMinute) {
+        clockMinute = minute;
+        nextVariant();
+      }
+    } finally {
+      clearTimeout(minuteTimer);
+      minuteTimer = setTimeout(syncClockMinute,60000-Date.now()%60000+10);
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncClockMinute();
+  });
+  syncClockMinute();
+})();
+</script>
+<link rel="stylesheet" href="./tree-controls.css?v=06096e28aa">
+<script type="module" src="./tree-controls.js?v=2bd3a3c676"></script>
+</body>
+</html>
