@@ -292,7 +292,8 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     ['tree','Дерево'],['shrub','Кустарник'],['hanging','Ампельное'],
     ['vine','Лиана'],['creeping','Стелющееся'],['groundcover','Почвопокровное'],
     ['rosette','Розеточное'],['fern','Папоротник'],['rhizome','Ризоматическое'],
-    ['cushion','Подушковидное'],
+    ['cushion','Подушковидное'],['willow','Ива'],
+    ['palm','Пальма'],['bamboo','Бамбук'],
   ];
   const isRockPlant = type => ['hanging','vine','groundcover','rhizome','cushion'].includes(type);
   const isClingingPlant = type => type === 'vine' || type === 'groundcover';
@@ -301,7 +302,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   const hasCrownGeometry = type => type === 'tree' || type === 'shrub';
   const leafShapes = [
     ['circle','Круг'],['lens','Линза'],['drop','Капля'],
-    ['fan','Веер'],['needle','Хвоя'],
+    ['fan','Веер'],
   ];
   const leafArrangements = [
     ['cluster','Сгустки'],['alternate','Очерёдное'],['opposite','Супротивное'],['spiral','Спиральное'],['doubleRow','Двурядное'],
@@ -762,12 +763,12 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
         angle:Math.atan2(dx,-dy),phase:index*.73,radius:Math.max(.018,radius)});
       return index;
     }
-    function chain(points,radius) {
+    function chain(points,radius,parent = -1) {
       const indices = [];
-      let parent = -1;
+      const startDepth = parent < 0 ? 0 : segments[parent].depth+1;
       for (let i=1;i<points.length;i++) {
         const progress = (i-1)/Math.max(1,points.length-2);
-        parent = link(points[i-1],points[i],parent,Math.round(progress*maxDepth),radius*(1-.68*progress));
+        parent = link(points[i-1],points[i],parent,startDepth+Math.round(progress*Math.max(0,maxDepth-startDepth)),radius*(1-.68*progress));
         indices.push(parent);
       }
       return indices;
@@ -779,6 +780,91 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
         parent,branch.depth+1,radius);
     }
     return {segments,chain,twig,maxDepth};
+  }
+
+  const foliageDefaults = {
+    willow: ['lens','alternate'],
+    palm: ['lens','cluster'], bamboo: ['drop','cluster'],
+  };
+  function buildBotanicalPlant(settings) {
+    const {segments,chain,twig,maxDepth} = growthGraph(settings);
+    const growth = relativeGrowth(settings.age,.043,1.4)*settings.plantHeight/100;
+    const noise = settings.localNoise/100;
+    const deviation = settings.stemDeviation/100;
+    const rng = (i,key) => random(settings.seed,96000+i*113+key);
+    // Keep structural stems bare and attach each side shoot to its actual joint.
+    function shoot(parent,steps,radius,pointAt,leafy=false) {
+      const base = segments[parent];
+      const points = [base ? [base.endX,base.endY] : [0,0]];
+      for (let i=1;i<=steps;i++) {
+        const [dx,dy]=pointAt(i/steps);
+        points.push([points[0][0]+growth*dx,points[0][1]+growth*dy]);
+      }
+      const ids=chain(points,radius,parent);
+      for (const id of ids) {
+        segments[id].leafy=leafy;
+        // Subdividing a stem must not multiply its wind response at every joint.
+        segments[id].bendFactor=parent < 0 ? .12/steps : 1/steps;
+      }
+      return ids;
+    }
+
+    if (settings.plantType === 'willow') {
+      const lean=(rng(0,1)-.5)*.6*deviation;
+      const trunk=shoot(-1,6,1,t=>[lean*t*t-.08*Math.sin(Math.PI*t),-1.4*t]);
+      const count=8+Math.floor(rng(0,2)*6);
+      for (let i=0;i<count;i++) {
+        const side=i%2 ? -1 : 1;
+        const reach=.42+1.08*rng(i,3);
+        const rise=.62+.45*rng(i,4);
+        const arm=shoot(trunk[3+i%3],7,.29,t=>[side*reach*t,-rise*t*(2-1.36*t)]);
+        for (let j=2;j<arm.length;j++) {
+          const length=(.37+.85*rng(i,10+j))*(.7+.3*reach);
+          const swing=side*(.07+.22*rng(i,20+j));
+          shoot(arm[j],7,.05,t=>[swing*(1-(1-t)**3)+noise*.035*Math.sin(5*t)*t,length*t],true);
+        }
+      }
+    } else if (settings.plantType === 'palm') {
+      const lean=(rng(0,1)-.5)*deviation*1.2;
+      const trunk=shoot(-1,8,.96,t=>[lean*t+.22*Math.sin(t*Math.PI),-1.6*t]);
+      const count=11+Math.floor(rng(0,2)*6);
+      for (let i=0;i<count;i++) {
+        const side=i%2 ? -1 : 1;
+        const level=(i+.5)/count;
+        const span=(.21+1.28*level)*(.87+.23*rng(i,3));
+        const rise=.85+.36*rng(i,4);
+        const fall=1.35*level-.81;
+        const frond=shoot(trunk.at(-1),15,.13,t=>[side*span*t,fall*t*t-rise*t*(1-t)*2]);
+        for (let j=1;j<frond.length;j++) {
+          const t=(j+1)/frond.length;
+          const length=growth*(.055+.25*Math.sin(t*Math.PI))*(.8+.36*rng(i,j+7));
+          const tangent=Math.atan2(2*fall*t-2*rise*(1-2*t),side*span);
+          for (const sign of [-1,1]) {
+            const angle=tangent+sign*(.46+.72*Math.sin(t*Math.PI));
+            twig(frond[j],Math.cos(angle)*length,Math.sin(angle)*length,.028);
+          }
+        }
+      }
+    } else if (settings.plantType === 'bamboo') {
+      const count=4+Math.floor(rng(0,1)*4);
+      for (let i=0;i<count;i++) {
+        const offset=i/(count-1)-.5;
+        const height=1.6+.9*rng(i,2);
+        const reach=offset*(.9+deviation)+(rng(i,3)-.5)*.23;
+        const stem=shoot(-1,8,.32,t=>[reach*t**1.18,-height*t]);
+        for (let j=2;j<stem.length;j++) {
+          if (j<6 && rng(i,j+4)<.32) continue;
+          const side=(i+j)%2 ? -1 : 1;
+          const width=.25+.49*rng(i,j+20);
+          const arm=shoot(stem[j],4,.065,t=>[side*width*t,-width*(.88*t-.56*t*t)]);
+          for (const [k,parent] of arm.entries()) {
+            const length=growth*(.09+.14*rng(i,40+4*j+k));
+            twig(parent,side*length,((k%2 ? .59 : -.83)+noise*.19)*length,.026);
+          }
+        }
+      }
+    }
+    return segments;
   }
 
   function buildGrowthPlant(settings) {
@@ -971,6 +1057,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   }
 
   function buildPlant(settings) {
+    if (['willow','palm','bamboo'].includes(settings.plantType)) return buildBotanicalPlant(settings);
     if (isRockPlant(settings.plantType)) return buildRockPlant(settings);
     if (settings.plantType !== 'tree' && settings.plantType !== 'shrub') return buildGrowthPlant(settings);
     const deviation = settings.stemDeviation/100;
@@ -1047,7 +1134,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
       const drag = speed * Math.abs(speed) * .72;
       const load = drag * Math.cos(rest) + .14 * gravity * Math.sin(rest);
       const compliance = flexibility * Math.min(1.8,.3 + .42 * length / Math.max(.04,radius));
-      const bend = (state.plantType === 'hanging' ? .28 : .65) * Math.tanh(load * compliance);
+      const bend = (state.plantType === 'hanging' ? .28 : .65) * Math.tanh(load * compliance)*(segment.bendFactor ?? 1);
       const direction = rest + bend;
       const x = upstream.endX, y = upstream.endY;
       posed.push({...segment,x,y,rotation:inheritedRotation+bend,
@@ -1080,7 +1167,8 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   function collectLeafSites() {
     const firstLeafDepth = Math.max(1, matureDepth(state) - state.leafLevels);
     const dense = hasDenseGrowth(state.plantType);
-    const supportsLeaf = segment => segment.tip || segment.depth >= (state.plantType === 'tree' || state.plantType === 'shrub' ? firstLeafDepth : Math.max(0,firstLeafDepth-(dense ? 4 : 2)));
+    const leafDepth = hasCrownGeometry(state.plantType) ? firstLeafDepth : Math.max(0,firstLeafDepth-(dense ? 4 : 2));
+    const supportsLeaf = segment => segment.leafy ?? (segment.tip || segment.depth >= leafDepth);
     const tips = tree.filter(supportsLeaf);
     const left = Math.min(...tips.map(segment => segment.endX));
     const right = Math.max(...tips.map(segment => segment.endX));
@@ -1088,12 +1176,13 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     const bottom = Math.max(...tips.map(segment => segment.endY));
     const scale = 3.4 / Math.max(right-left,bottom-top,.2);
     const sites = [];
+    const singleLeaf = state.plantType === 'palm' || state.plantType === 'bamboo';
     tree.forEach((segment,segmentIndex) => {
       if (!supportsLeaf(segment)) return;
       const available = segment.length*state.leafSpread/100;
       // Tree geometry uses four nominal metres per unit.
       const interval = Math.max(state.leafInternode/400*(dense ? .4 : 1),available/24);
-      const extra = Math.min(24,Math.floor(available/interval));
+      const extra = singleLeaf ? 0 : Math.min(24,Math.floor(available/interval));
       for (let ordinal=0;ordinal<=extra;ordinal++) {
         const fraction = ordinal ? 1-ordinal*interval/segment.length : 1;
         if (fraction <= .025) continue;
@@ -1114,6 +1203,8 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     const clumps = state.leafClumps / 100;
     const variation = state.leafSizeVariation / 100;
     const lengthVariation = state.leafLengthVariation / 100;
+    const naturalLength = {willow:1.6,palm:2.35,bamboo:2.1}[state.plantType];
+    const sizeFactor = {willow:.62,palm:.63,bamboo:.6}[state.plantType] ?? 1;
     const candidates = leafSites.flatMap(site => {
       if (!site || !density || !season.coverage) return [];
       const localDensity = density + clumps * (.8 * site.field - .22 * density);
@@ -1123,9 +1214,9 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
       if (!opacity) return [];
       const sizeNoise = 2 * random(state.seed,site.id + 229376) - 1;
       const growth = .45 + .55 * season.spring;
-      const radius = state.leafSize / 2 * growth * (1 + .72 * variation * sizeNoise);
+      const radius = state.leafSize / 2 * sizeFactor * growth * (1 + .72 * variation * sizeNoise);
       const lengthNoise = 2*random(state.seed,site.id+498176)-1;
-      const lengthScale = 3**(lengthVariation*lengthNoise);
+      const lengthScale = naturalLength ? naturalLength*(1+.42*lengthVariation*lengthNoise) : 3**(lengthVariation*lengthNoise);
       const alternating = state.leafArrangement === 'alternate' || state.leafArrangement === 'doubleRow';
       const side = alternating && (tree[site.segmentIndex].id+site.ordinal)%2 ? -1 : 1;
       const angle = state.leafArrangement === 'spiral'
@@ -1207,7 +1298,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
         const distance = Math.hypot(px,py);
         const influence = cursor.active ? Math.exp(-(distance**2)/10500) : 0;
         const cross = (fx,fy) => Math.cos(angle)*fy-Math.sin(angle)*fx;
-        const compliance = Math.min(1,.25+tree[index].depth*.09);
+        const compliance = Math.min(1,.25+tree[index].depth*.09)*(segment.bendFactor ?? 1);
         const wind = cross(vx,vy)/900 * state.cursorWind/100;
         const light = cross(px,py)/Math.max(35,distance) * state.cursorLight/100*.38;
         const touch = cursor.pressed ? -cross(px,py)/Math.max(14,distance)*state.cursorTouch/100*.85 : 0;
@@ -1429,11 +1520,6 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
         path.quadraticCurveTo(.58,.94,.31,.88);
         path.bezierCurveTo(.01,.77,-.47,.11,-.98,0);
         break;
-      case 'needle':
-        path.moveTo(-1,0);
-        path.quadraticCurveTo(-.1,-.18,1,asymmetry*.35);
-        path.quadraticCurveTo(.15,.15-nick*.2,-1,0);
-        break;
       default: {
         const count = 16;
         const points = Array.from({length:count},(_,i) => {
@@ -1473,10 +1559,10 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   };
   const leafShapeAreas = {
     circle:Math.PI, lens:1.4, drop:1.65,
-    fan:1.42, needle:.213,
+    fan:1.42,
   };
   const leafShapeExtents = {
-    circle:[1.05,1.05], lens:[1,.72], drop:[1,.8], fan:[1,.94], needle:[1,.1],
+    circle:[1.05,1.05], lens:[1,.72], drop:[1,.8], fan:[1,.94],
   };
   const leafLayoutAreas = Object.fromEntries(Object.entries(leafLayouts).map(([name,parts]) =>
     [name,parts.reduce((sum,part) => sum+part.scale**2,0)]));
@@ -2560,6 +2646,9 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   for (const [value,label] of plantTypes) byId('plant-type').append(new Option(label,value));
   byId('plant-type').addEventListener('change', event => {
     state.plantType = event.target.value;
+    if (foliageDefaults[state.plantType]) {
+      [state.leafShape,state.leafArrangement]=foliageDefaults[state.plantType];
+    }
     applySettings(true);
   });
 
@@ -2592,6 +2681,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     applySettings(true);
   });
 
+  const recentPlants = [];
   function randomizeSettings(previous) {
     const next = {...previous,seed:(previous.seed + 1) >>> 0};
     const favorable = favorsPlant(next.seed);
@@ -2609,7 +2699,9 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
       if (withinRange && index >= previousIndex) index++;
       next[key] = Number((lower + index * step).toFixed(2));
     }
-    const otherPlants = plantTypes.filter(([key]) => key !== previous.plantType);
+    recentPlants.unshift(previous.plantType);
+    recentPlants.length = Math.min(recentPlants.length,4);
+    const otherPlants = plantTypes.filter(([key]) => !recentPlants.includes(key));
     next.plantType = otherPlants[Math.floor(Math.random()*otherPlants.length)][0];
     const otherCrowns = crownTypes.filter(crown => crown !== previous.crown);
     next.crown = otherCrowns[Math.floor(Math.random() * otherCrowns.length)];
@@ -2617,6 +2709,9 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     const otherArrangements = leafArrangements.filter(([key]) => key !== previous.leafArrangement);
     next.leafShape = otherShapes[Math.floor(Math.random()*otherShapes.length)][0];
     next.leafArrangement = otherArrangements[Math.floor(Math.random()*otherArrangements.length)][0];
+    if (foliageDefaults[next.plantType]) {
+      [next.leafShape,next.leafArrangement]=foliageDefaults[next.plantType];
+    }
     const sides = 3 + Math.floor(Math.random() * 9);
     next.sides = sides < previous.sides ? sides : sides + 1;
     return next;
