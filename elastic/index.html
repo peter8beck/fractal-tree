@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Эластик · Elastic Flow</title>
+<meta name="description" content="Генеративные часы с пластичной деформацией типографики.">
+<style>
+* { box-sizing:border-box }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#f4f4f0 }
+#poster { position:fixed; inset:0; width:100%; height:100%; overflow:hidden; background:#f4f4f0 }
+#gl { display:block; width:100%; height:100% }
+.error { position:absolute; inset:0; display:none; align-items:center; justify-content:center; color:#101010; background:#f4f4f0; font:15px/1.5 system-ui,sans-serif; padding:28px; text-align:center }
+/* Clock switcher */
+#switch-clock, #clock-options { position:fixed; top:16px; left:18px; font:500 15px/1.2 "Helvetica Neue",Helvetica,Arial,sans-serif }
+#switch-clock { z-index:5; cursor:pointer; width:44px; height:44px; display:grid; place-content:center; gap:5px; border:0; background:#f4f4f0cc; border-radius:50%; color:#101010 }
+#switch-clock i { display:block; width:22px; height:1.5px; background:currentColor }
+#switch-clock:has(+ :popover-open) i:first-child { transform:translateY(6.5px) rotate(45deg) }
+#switch-clock:has(+ :popover-open) i:nth-child(2) { opacity:0 }
+#switch-clock:has(+ :popover-open) i:last-child { transform:translateY(-6.5px) rotate(-45deg) }
+#clock-options { inset:64px auto auto 24px; margin:0; padding:5px; width:152px; border:0; border-radius:12px; background:#141416e8; color:white; backdrop-filter:blur(18px) }
+#clock-options a { text-decoration:none; box-sizing:border-box; border:0; width:100%; display:flex; align-items:center; justify-content:space-between; padding:0 14px; height:42px; background:none; color:inherit; border-radius:8px; font:inherit }
+#clock-options a:hover { background:#ffffff14 }
+#clock-options [aria-current=page]::after { content:""; width:6px; height:6px; border-radius:50%; background:currentColor }
+#switch-clock:focus-visible,#clock-options a:focus-visible { outline:2px solid #f18a46; outline-offset:2px }
+</style>
+<!-- Original Barlow font license:
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting - - in part or in whole - - any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+-->
+</head>
+<body>
+<div id="poster"><canvas id="gl" role="img" aria-label="Время"></canvas><div class="error" id="error" role="alert"></div></div>
+<button id="switch-clock" aria-label="Выбрать часы" popovertarget="clock-options"><i></i><i></i><i></i></button>
+<nav popover id="clock-options" aria-label="Часы">
+  <a href="/">Биом</a>
+  <a href="/sculpture/">Частицы</a>
+  <a href="/elastic/" aria-current="page">Эластик</a>
+</nav>
+<script>
+
+const $=id=>document.getElementById(id), canvas=$('gl'), poster=$('poster');
+const defaultVals={flow:-12,attraction:82,radius:27,twist:-66,shear:52};
+const pointDefaults=[[.10,.63],[.90,.39]], points=pointDefaults.map(p=>[...p]); const view=0;let dirty=true;
+const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true,premultipliedAlpha:false});
+function fail(msg){$('error').style.display='flex';$('error').textContent=msg;throw new Error(msg)}
+if(!gl)fail('Для работы нужен браузер с поддержкой WebGL 2.');
+const TEX=2048;
+const vertex=`#version 300 es
+in vec2 aPosition;out vec2 v;void main(){v=aPosition*.5+.5;gl_Position=vec4(aPosition,0.,1.);}`;
+const display=`#version 300 es
+precision highp float;in vec2 v;out vec4 outColor;uniform sampler2D uSource;uniform vec2 uP0,uP1;uniform float uFlow,uAttraction,uRadius,uTwist,uShear;uniform int uView;uniform vec2 uFrameCenter,uFrameSpan;
+vec2 pinch(vec2 p,vec2 c,float signRot){vec2 d=p-c;float r=length(d);float e=exp(-r/max(.01,uRadius*.57));float a=uTwist*2.3*e*signRot;mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));float k=(uAttraction>=0.)?1.+uAttraction*5.8*e:1./(1.+(-uAttraction)*4.*e);return c+R*d*k;}
+vec2 flow(vec2 p){float x=p.x,y=p.y;float seam=0.5+uFlow*.235*cos(3.14159265*clamp((x-.10)/.80,0.,1.));float band=exp(-pow((y-seam)/.185,2.));float edge=sin(3.14159265*clamp(x,0.,1.));p.x-=uShear*.27*band*edge*(.85+.15*cos(x*6.283));p.y-=(seam-.5)*sin(3.14159265*clamp(y,0.,1.));return p;}
+vec2 warp(vec2 p){vec2 q=pinch(p,uP0,1.);q=pinch(q,uP1,-1.);return flow(q);}
+void main(){vec2 p=uFrameCenter+(vec2(v.x,1.-v.y)-vec2(.5))*uFrameSpan;if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.)))){outColor=vec4(.956,.956,.941,1.);return;}vec2 q=uView==1?p:warp(p);if(uView==2){vec2 d=q-p;outColor=vec4(clamp(vec3(.5+d.x*1.5,.5+d.y*1.5,.5+length(d)*.65),0.,1.),1.);return;}if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.)))){outColor=vec4(.956,.956,.941,1.);return;}outColor=texture(uSource,q);}`;
+function shader(type,code){let s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(s));return s}
+const prog=gl.createProgram(),vs=shader(gl.VERTEX_SHADER,vertex),fs=shader(gl.FRAGMENT_SHADER,display);gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))fail(gl.getProgramInfoLog(prog));
+const loc={};function uniform(n,method,...args){let l=loc[n]??(loc[n]=gl.getUniformLocation(prog,n));gl[method](l,...args)}
+const quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const source=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,source);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,TEX,TEX,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+const srcCanvas=document.createElement('canvas');srcCanvas.width=srcCanvas.height=TEX;const ctx=srcCanvas.getContext('2d');
+  // Original numeral outlines from Barlow Condensed Black (SIL Open Font License).
+  const clockFontUnits = 1000;
+  const clockGlyphs = {
+    "0":{"advance":459,"bounds":[16,-12,443,712],"path":"M16 206V494Q16 559 42.5 608.5Q69 658 117.5 685.0Q166 712 229 712Q293 712 341.5 685.0Q390 658 416.5 608.5Q443 559 443 494V206Q443 141 416.5 91.5Q390 42 341.5 15.0Q293 -12 229 -12Q166 -12 117.5 15.0Q69 42 42.5 91.5Q16 141 16 206ZM255 195V505Q255 526 248.0 538.5Q241 551 229 551Q218 551 211.0 538.5Q204 526 204 505V195Q204 174 211.0 161.5Q218 149 229 149Q241 149 248.0 161.5Q255 174 255 195Z"},
+    "1":{"advance":303,"bounds":[8,0,283,700],"path":"M104 700H268Q275 700 279.0 696.0Q283 692 283 685V15Q283 8 279.0 4.0Q275 0 268 0H110Q103 0 99.0 4.0Q95 8 95 15V523Q95 529 89 529H23Q16 529 12.0 533.0Q8 537 8 544V660Q8 673 20 677L86 697Q95 700 104 700Z"},
+    "2":{"advance":463,"bounds":[14,0,453,708],"path":"M252 161H438Q445 161 449.0 157.0Q453 153 453 146V15Q453 8 449.0 4.0Q445 0 438 0H33Q26 0 22.0 4.0Q18 8 18 15V150Q18 161 25 169L86 237Q136 292 162.5 323.0Q189 354 210 385Q257 453 257 505Q257 547 231 547Q219 547 211.5 537.5Q204 528 204 512V470Q204 463 200.0 459.0Q196 455 189 455H29Q22 455 18.0 459.0Q14 463 14 470V520Q18 576 47.5 618.5Q77 661 127.0 684.5Q177 708 240 708Q301 708 348.0 682.5Q395 657 421.0 610.5Q447 564 447 504Q447 448 431.0 404.5Q415 361 378 312Q345 268 300.5 221.5Q256 175 249 168Q246 166 247.0 163.5Q248 161 252 161Z"},
+    "3":{"advance":454,"bounds":[14,-8,437,700],"path":"M437 685V551Q437 540 430 532L327 424Q325 422 325.5 419.5Q326 417 330 417Q376 413 406.5 372.5Q437 332 437 276V172Q437 120 410.5 79.0Q384 38 337.0 15.0Q290 -8 230 -8Q167 -8 118.0 15.0Q69 38 41.5 79.0Q14 120 14 172V217Q14 224 18.0 228.0Q22 232 29 232H187Q194 232 198.0 228.0Q202 224 202 217V190Q202 173 209.5 163.0Q217 153 230 153Q243 153 251.0 163.5Q259 174 259 190V303Q259 319 251.0 329.5Q243 340 230 340Q214 340 195 323Q188 318 184 318Q179 318 174 323L94 406Q90 410 90 416Q90 423 95 427L205 533Q208 535 207.0 537.5Q206 540 202 540H45Q38 540 34.0 544.0Q30 548 30 555V685Q30 692 34.0 696.0Q38 700 45 700H422Q429 700 433.0 696.0Q437 692 437 685Z"},
+    "4":{"advance":530,"bounds":[8,0,522,700],"path":"M522 322V182Q522 175 518.0 171.0Q514 167 507 167H477Q471 167 471 161V15Q471 8 467.0 4.0Q463 0 456 0H298Q291 0 287.0 4.0Q283 8 283 15V161Q283 167 277 167H23Q16 167 12.0 171.0Q8 175 8 182V293Q8 302 11 311L132 688Q136 700 149 700H318Q326 700 329.5 695.5Q333 691 331 683L228 344Q227 337 233 337H277Q283 337 283 343V411Q283 418 287.0 422.0Q291 426 298 426H456Q463 426 467.0 422.0Q471 418 471 411V343Q471 337 477 337H507Q514 337 518.0 333.0Q522 329 522 322Z"},
+    "5":{"advance":459,"bounds":[17,-8,445,700],"path":"M445 260V171Q445 87 387.0 39.5Q329 -8 231 -8Q141 -8 85.5 35.0Q30 78 20 164L18 189Q18 204 33 204H191Q206 204 207 192Q207 183 208 180Q212 152 231 152Q243 152 250.0 161.0Q257 170 257 184V250Q257 264 250.0 273.0Q243 282 231 282Q215 282 208 270Q204 263 201.0 260.0Q198 257 192 257H32Q25 257 21.0 261.0Q17 265 17 272V685Q17 692 21.0 696.0Q25 700 32 700H428Q435 700 439.0 696.0Q443 692 443 685V554Q443 547 439.0 543.0Q435 539 428 539H211Q205 539 205 533V419Q205 415 207.0 414.0Q209 413 212 415Q228 429 248.5 436.5Q269 444 291 444Q362 444 403.5 394.5Q445 345 445 260Z"},
+    "6":{"advance":460,"bounds":[16.983193277310924,-8,446,708],"path":"M446 260V171Q446 87 388.0 39.5Q330 -8 232 -8Q141 -8 84.5 35.0Q28 78 21 164Q19 188 19 204L17 524Q16 609 74.5 658.5Q133 708 229 708Q322 708 379.5 658.0Q437 608 437 524V485Q437 478 433.0 474.0Q429 470 422 470H264Q257 470 253.0 474.0Q249 478 249 485V511Q249 525 242.5 534.0Q236 543 229 543Q219 543 212.5 534.0Q206 525 206 511V419Q206 415 208.0 414.0Q210 413 213 415Q229 429 249.5 436.5Q270 444 292 444Q363 444 404.5 394.5Q446 345 446 260ZM231 312Q220 312 213.0 303.0Q206 294 206 280V184Q206 170 213.0 161.0Q220 152 231 152Q242 152 248.5 161.0Q255 170 255 184V280Q255 294 248.5 303.0Q242 312 231 312Z"},
+    "7":{"advance":435,"bounds":[6,0,429,700],"path":"M71 17 229 532Q230 539 224 539H163Q157 539 157 533V505Q157 498 153.0 494.0Q149 490 142 490H21Q14 490 10.0 494.0Q6 498 6 505L7 685Q7 692 11.0 696.0Q15 700 22 700H414Q421 700 425.0 696.0Q429 692 429 685V548Q429 539 426 530L266 12Q263 0 249 0H84Q76 0 72.5 4.5Q69 9 71 17Z"},
+    "8":{"advance":452,"bounds":[16,-8,436,715],"path":"M370 357Q402 337 419 298Q436 256 436 207Q436 160 419 117Q396 60 344.5 26.0Q293 -8 226 -8Q158 -8 106.5 25.5Q55 59 32 117Q16 158 16 207Q16 259 32 298Q47 334 80 356Q86 361 81 364Q48 389 32 427Q16 466 16 513Q16 562 32 600Q55 653 107.0 684.0Q159 715 226 715Q292 715 344.0 685.5Q396 656 419 600Q436 560 436 513Q436 468 419 427Q404 391 370 365Q365 362 370 357ZM226 429Q237 429 244.0 440.0Q251 451 251 469V515Q251 532 244.0 543.0Q237 554 226 554Q215 554 208.0 543.0Q201 532 201 515V469Q201 451 208.0 440.0Q215 429 226 429ZM226 288Q215 288 208.0 277.0Q201 266 201 248V192Q201 175 208.0 164.0Q215 153 226 153Q237 153 244.0 164.0Q251 175 251 192V248Q251 266 244.0 277.0Q237 288 226 288Z"},
+    "9":{"advance":456,"bounds":[10,-8,439.01680672268907,708],"path":"M227 -8Q134 -8 76.5 42.0Q19 92 19 176V215Q19 222 23.0 226.0Q27 230 34 230H192Q199 230 203.0 226.0Q207 222 207 215V189Q207 175 213.5 166.0Q220 157 227 157Q237 157 243.5 166.0Q250 175 250 189V281Q250 285 248.0 286.0Q246 287 243 285Q208 256 164 256Q93 256 51.5 305.5Q10 355 10 440V529Q10 613 68.0 660.5Q126 708 224 708Q315 708 371.5 665.0Q428 622 435 536Q437 512 437 496L439 176Q440 91 381.5 41.5Q323 -8 227 -8ZM250 420V516Q250 530 243.0 539.0Q236 548 225 548Q214 548 207.5 539.0Q201 530 201 516V420Q201 406 207.5 397.0Q214 388 225 388Q236 388 243.0 397.0Q250 406 250 420Z"},
+    ":":{"advance":318,"bounds":[67,0,255,510],"path":"M67 416Q67 458 93.5 484.0Q120 510 161 510Q202 510 228.5 484.0Q255 458 255 416Q255 376 228.0 349.0Q201 322 161 322Q120 322 93.5 348.5Q67 375 67 416ZM67 94Q67 136 93.5 162.0Q120 188 161 188Q202 188 228.5 162.0Q255 136 255 94Q255 54 228.0 27.0Q201 0 161 0Q120 0 93.5 26.5Q67 53 67 94Z"}
+  };
+  const clockGlyphPaths = Object.fromEntries(Object.entries(clockGlyphs).map(([digit,glyph])=>[digit,new Path2D(glyph.path)]));
+// BIOM numeral outlines, size and transition; tighter optical spacing for Elastic Flow.
+function clockLayout(center,time='0440') {
+  const fontSize=Math.min(srcCanvas.width*.27,srcCanvas.height*.38);
+  const scale=fontSize/clockFontUnits;
+  const zero=clockGlyphs['0'].bounds;
+  const baseline=center.y+(zero[1]+zero[3])*scale/2;
+  const digitWidth=Math.max(...Array.from('0123456789',digit=>clockGlyphs[digit].advance))*scale;
+  const colon=clockGlyphs[':'];
+  const gap=fontSize*.045, pairGap=fontSize*.018;
+  const first=clockGlyphs[time[0]],left=clockGlyphs[time[1]],right=clockGlyphs[time[2]],last=clockGlyphs[time[3]];
+  const visibleLeft=g=>(g.bounds[0]-g.advance/2)*scale;
+  const visibleRight=g=>(g.bounds[2]-g.advance/2)*scale;
+  const hourX=center.x-gap+visibleLeft(colon)-visibleRight(left);
+  const minuteX=center.x+gap+visibleRight(colon)-visibleLeft(right);
+  // Each two-digit pair has the same visible gap, even when it contains a narrow 1.
+  const positions=[hourX+visibleLeft(left)-visibleRight(first)-pairGap,hourX,minuteX,minuteX+visibleRight(right)-visibleLeft(last)+pairGap];
+  return {fontSize,scale,zero,baseline,digitWidth,positions};
+}
+let clockDigits=null,previousClockDigits=null,clockTransitionStart=0;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+function nowDigits(now){return String(now.getHours()).padStart(2,'0')+String(now.getMinutes()).padStart(2,'0')}
+function smoothstep(value){const t=Math.max(0,Math.min(1,value));return t*t*(3-2*t)}
+function drawClockGlyph(digit,x,baseline,scale){const glyph=clockGlyphs[digit];ctx.save();ctx.translate(x-glyph.advance*scale/2,baseline);ctx.scale(scale,-scale);ctx.fill(clockGlyphPaths[digit]);ctx.restore()}
+function renderClock(timestamp){
+  const center={x:TEX/2,y:TEX/2};const {fontSize,scale,zero,baseline,positions}=clockLayout(center,clockDigits);
+  const progress=previousClockDigits?smoothstep((timestamp-clockTransitionStart)/650):1;
+  if(progress>=1)previousClockDigits=null;
+  const previousPositions=previousClockDigits?clockLayout(center,previousClockDigits).positions:positions;
+  const travel=fontSize*.42;
+  ctx.fillStyle='#f4f4f0';ctx.fillRect(0,0,TEX,TEX);ctx.fillStyle='#101010';
+  const bounds=clockGlyphs[':'].bounds;drawClockGlyph(':',center.x,center.y+(bounds[1]+bounds[3])*scale/2,scale);
+  for(let i=0;i<clockDigits.length;i++){
+    const digit=clockDigits[i],previous=previousClockDigits?.[i];
+    const x=previousPositions[i]+(positions[i]-previousPositions[i])*progress;
+    if(previous&&previous!==digit){
+      ctx.save();ctx.beginPath();ctx.rect(0,baseline-zero[3]*scale-3,TEX,(zero[3]-zero[1])*scale+6);ctx.clip();
+      ctx.globalAlpha=1-progress;drawClockGlyph(previous,previousPositions[i],baseline-travel*progress,scale);
+      ctx.globalAlpha=progress;drawClockGlyph(digit,positions[i],baseline+travel*(1-progress),scale);ctx.restore();
+    }else drawClockGlyph(digit,x,baseline,scale);
+  }
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,source);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,srcCanvas);gl.generateMipmap(gl.TEXTURE_2D);dirty=true;
+  canvas.setAttribute('aria-label',clockDigits.slice(0,2)+':'+clockDigits.slice(2));
+}
+function val(id){return defaultVals[id]}
+// Auto-frame based on the actual rendered dark-pixel bounds of the warped composition.
+// The full logical deformation field stays square, independently of the preview aspect ratio.
+const FIT_RES=512;
+const fitTexture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fitTexture);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,FIT_RES,FIT_RES,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+const fitFbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fitFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,fitTexture,0);
+const fitSupported=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+const fitPixels=new Uint8Array(FIT_RES*FIT_RES*4);
+let frame={center:[.5,.5],span:[1,1]},frameMotion=null,fitRequested=true,fitNotBefore=0,hasFit=false;
+function fullFrame(){const w=Math.max(1,canvas.width),h=Math.max(1,canvas.height),scale=Math.min(w,h);return {center:[.5,.5],span:[w/scale,h/scale]}}
+function wantsFit(){return fitSupported}
+function queueFit(delay=0){fitRequested=true;fitNotBefore=performance.now()+delay}
+function drawScene(target,w,h,sceneView,sceneFrame){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(0,0,w,h);gl.useProgram(prog);gl.bindBuffer(gl.ARRAY_BUFFER,quad);const attr=gl.getAttribLocation(prog,'aPosition');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,source);uniform('uSource','uniform1i',0);
+  uniform('uP0','uniform2fv',points[0]);uniform('uP1','uniform2fv',points[1]);uniform('uFlow','uniform1f',val('flow')/100);uniform('uAttraction','uniform1f',val('attraction')/100);uniform('uRadius','uniform1f',val('radius')/100);uniform('uTwist','uniform1f',val('twist')/100);uniform('uShear','uniform1f',val('shear')/100);
+  uniform('uView','uniform1i',sceneView);uniform('uFrameCenter','uniform2fv',sceneFrame.center);uniform('uFrameSpan','uniform2fv',sceneFrame.span);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+}
+function drawView(){drawScene(null,canvas.width,canvas.height,view,frame);dirty=false}
+function scanInkBounds(pixels,res){
+  let minX=res,minY=res,maxX=-1,maxY=-1;
+  for(let y=0;y<res;y++)for(let x=0;x<res;x++)if(pixels[(y*res+x)*4]<220){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}
+  if(maxX<minX||maxY<minY)return null;
+  // WebGL reads from the bottom; world coordinates run down from the top.
+  // Two extra measurement pixels protect narrow antialiasing details at the bounds.
+  return {left:Math.max(0,(minX-2)/res),right:Math.min(1,(maxX+3)/res),top:Math.max(0,1-(maxY+3)/res),bottom:Math.min(1,1-(minY-2)/res)};
+}
+function frameForBounds(b,w,h){
+  const bw=Math.max(.001,b.right-b.left),bh=Math.max(.001,b.bottom-b.top);
+  const scale=Math.min(w*.94/bw,h*.94/bh);
+  return {center:[(b.left+b.right)/2,(b.top+b.bottom)/2],span:[w/scale,h/scale]};
+}
+function fitToComposition(timestamp){
+  fitRequested=false;
+  if(!wantsFit())return;
+  drawScene(fitFbo,FIT_RES,FIT_RES,0,{center:[.5,.5],span:[1,1]});
+  gl.readPixels(0,0,FIT_RES,FIT_RES,gl.RGBA,gl.UNSIGNED_BYTE,fitPixels);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  const bounds=scanInkBounds(fitPixels,FIT_RES);
+  if(!bounds){frame=fullFrame();frameMotion=null;dirty=true;return}
+  const target=frameForBounds(bounds,canvas.width,canvas.height);
+  if(!hasFit||reducedMotion.matches){frame=target;frameMotion=null;dirty=true}
+  else frameMotion={start:{center:[...frame.center],span:[...frame.span]},target,since:timestamp};
+  hasFit=true;
+}
+function updateFrame(timestamp){
+  if(!frameMotion)return;
+  const m=frameMotion,t=smoothstep((timestamp-m.since)/540);
+  frame={center:m.start.center.map((x,j)=>x+(m.target.center[j]-x)*t),span:m.start.span.map((x,j)=>x+(m.target.span[j]-x)*t)};
+  if(t>=1)frameMotion=null;dirty=true;
+}
+function resize(){const rect=poster.getBoundingClientRect();let dpr=Math.min(window.devicePixelRatio||1,2.5);let w=Math.max(1,Math.round(rect.width*dpr));let h=Math.max(1,Math.round(rect.height*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;frame=fullFrame();frameMotion=null;hasFit=false;queueFit();dirty=true}}
+new ResizeObserver(resize).observe(poster);resize();
+let nextTimeCheck=0;
+const pointDuration=2000, pointMotion=[null,null];
+// Inset rounded perimeter: straight edges and gently rounded turns at the corners.
+const edgeInset=.10, edgeRadius=.06;
+const edgeLoop=(()=>{
+  const lo=edgeInset,hi=1-lo,r=edgeRadius,vertices=[];
+  const add=(x,y)=>vertices.push([x,y]);
+  const arc=(cx,cy,start)=>{for(let i=1;i<=16;i++){const a=start+Math.PI*.5*i/16;add(cx+r*Math.cos(a),cy+r*Math.sin(a))}};
+  add(lo+r,lo);add(hi-r,lo);arc(hi-r,lo+r,-Math.PI/2);
+  add(hi,hi-r);arc(hi-r,hi-r,0);
+  add(lo+r,hi);arc(lo+r,hi-r,Math.PI/2);
+  add(lo,lo+r);arc(lo+r,lo+r,Math.PI);
+  const segments=[];let total=0;
+  for(let i=0;i<vertices.length-1;i++){
+    const a=vertices[i],b=vertices[i+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(len>1e-9){segments.push({a,b,len,start:total});total+=len}
+  }
+  return {segments,total};
+})();
+function wrap(t){return ((t%1)+1)%1}
+function edgePoint(t){
+  const pos=wrap(t)*edgeLoop.total;
+  const e=edgeLoop.segments.find(s=>pos<=s.start+s.len)||edgeLoop.segments.at(-1);
+  const f=(pos-e.start)/e.len;return e.a.map((x,j)=>x+(e.b[j]-x)*f);
+}
+function projectEdge(p){
+  let best=null;
+  for(const e of edgeLoop.segments){
+    const dx=e.b[0]-e.a[0],dy=e.b[1]-e.a[1];
+    const f=Math.max(0,Math.min(1,((p[0]-e.a[0])*dx+(p[1]-e.a[1])*dy)/(e.len*e.len)));
+    const q=[e.a[0]+dx*f,e.a[1]+dy*f],d=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    if(!best||d<best.d)best={t:wrap((e.start+e.len*f)/edgeLoop.total),p:q,d};
+  }
+  return best;
+}
+function circularDistance(a,b){const d=Math.abs(wrap(a)-wrap(b));return Math.min(d,1-d)}
+function beginPointTransition(timestamp){
+  const starts=points.map(p=>projectEdge(p));
+  // Both points travel on the perimeter, each with its own distance. Keep their destinations separated.
+  const direction=Math.random()<.5?-1:1;
+  let distances;
+  for(let attempt=0;attempt<24;attempt++){
+    const d=[direction*(.12+Math.random()*.12),direction*(.12+Math.random()*.12)];
+    if(circularDistance(starts[0].t+d[0],starts[1].t+d[1])>=.20){distances=d;break}
+  }
+  if(!distances)distances=[direction*.15,direction*.28];
+  for(let i=0;i<2;i++){
+    const start=[...points[i]],from=starts[i],distance=distances[i];
+    const target=edgePoint(from.t+distance);
+    if(reducedMotion.matches){points[i]=target;pointMotion[i]=null}
+    else pointMotion[i]={start,target,from:from.t,distance,offset:start.map((x,j)=>x-from.p[j]),since:timestamp};
+  }
+  dirty=true;
+}
+function updatePointTransition(timestamp){
+  let updated=false;
+  for(let i=0;i<2;i++){
+    const m=pointMotion[i];if(!m)continue;
+    const progress=Math.min(1,Math.max(0,(timestamp-m.since)/pointDuration)),t=smoothstep(progress);
+    const p=edgePoint(m.from+m.distance*t);
+    // When manually moved off the edge, return continuously instead of jumping to the track.
+    points[i]=p.map((x,j)=>x+m.offset[j]*(1-t));updated=true;
+    if(progress>=1){points[i]=[...m.target];pointMotion[i]=null}
+  }
+  if(updated){dirty=true}
+}
+function animate(timestamp){
+  requestAnimationFrame(animate);
+  if(timestamp>=nextTimeCheck||clockDigits===null){
+    const now=new Date(),time=nowDigits(now);nextTimeCheck=timestamp+Math.min(250,60000-Date.now()%60000+2);
+    if(clockDigits!==time){
+      const tick=clockDigits!==null;
+      previousClockDigits=clockDigits&&now.getSeconds()<2&&!reducedMotion.matches?clockDigits:null;
+      clockDigits=time;clockTransitionStart=timestamp;renderClock(timestamp);
+      if(tick)beginPointTransition(timestamp);queueFit();
+    }
+  }
+  if(previousClockDigits)renderClock(timestamp);
+  updatePointTransition(timestamp);if(fitRequested&&timestamp>=fitNotBefore&&!previousClockDigits&&!pointMotion.some(Boolean))fitToComposition(timestamp);updateFrame(timestamp);if(dirty)drawView();
+}
+
+window.addEventListener('webglcontextlost',e=>{e.preventDefault();$('error').style.display='flex';$('error').textContent='Контекст WebGL потерян. Перезагрузите страницу.'});
+window.__elasticReady=true;requestAnimationFrame(animate);
+</script>
+</body></html>
