@@ -11,17 +11,18 @@ h1 { margin:0 }
 .hidden { display:none }
 #error { position:fixed; bottom:1rem; left:1rem }
 .sculpture-title h1 { font: inherit; letter-spacing: inherit; margin: 0; }
-.sculpture-title span { margin-top: 1.5em; font: 500 max(12px, .14em)/1.1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: -.02em; }
+.sculpture-title span { margin: 1.5em 0 0 .38em; font: 500 max(12px, .14em)/1.1 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: -.02em; }
 /* Keep the title aligned with the visible simulation area. */
 .sculpture-title {
   position: absolute;
   inset: 0;
   display: grid;
-  place-content: center;
+  place-content: center start;
+  padding-left: clamp(20px, 5vw, 112px);
   pointer-events: none;
   user-select: none;
   color: white;
-  text-align: center;
+  text-align: left;
   font: 700 min(15.1vw, 26vh)/.91 "Helvetica Neue", Helvetica, Arial, sans-serif;
   letter-spacing: -.035em;
   text-shadow: 0 .02em .25em rgba(0,0,0,.28);
@@ -30,9 +31,9 @@ h1 { margin:0 }
 </head><body>
 <canvas id="canvas" aria-label="Интерактивная трёхмерная скульптура частиц"></canvas>
 <div class="sculpture-title">
-  <h1 lang="en">Form in<br>Motion</h1>
+  <h1 lang="en">form in<br>motion</h1>
   <span>enotools.ru</span>
 </div>
 <div id="error" class="hidden" role="alert"></div>
-<script src="lab.js?v=33"></script>
+<script src="lab.js?v=34"></script>
 </body></html>

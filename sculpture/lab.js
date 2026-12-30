@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s);
 const canvas=$('#canvas');
 const defaults={geometry:1,trailDuration:.8,fiberLength:.12,shape:3,sphereSurface:0,palette:0,prismMode:1,speedWarm:1.3,depthNear:"#ffffff",depthFar:"#000000",auto:true,turbulence:1.2,frequency:1.5,speed:0.85,attraction:2.2,swirl:0.7,gravity:0,damping:1.8,count:120000,size:4.3,opacity:0.68,sphereRadius:1.75,squareSize:3.5,squareRoundness:.25,cursorMode:1,cursorRadius:1.4,cursorStrength:8};
-const P={...defaults};
+const P={...defaults,shape:2,cursorRadius:1.95,cursorStrength:5.5};
 const palettes=[
  {name:'Prism',colors:['#2a1e57','#3ab5c8','#ff8c63','#fff2c9']},
  {name:'Карта глубины',colors:['#000000','#555555','#aaaaaa','#ffffff']}
