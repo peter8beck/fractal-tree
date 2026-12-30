@@ -431,23 +431,111 @@ function program(v,f,tf){const p=gl.createProgram();const vs=shader(gl.VERTEX_SH
 function uniforms(prog,names){return Object.fromEntries(names.split(' ').map(k=>[k,gl.getUniformLocation(prog,k)]))}
 const maxParticles=300000;
 function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}
-const titleLayer=$('.sculpture-title');
-let lastTitleSize='';
-function sizeTitle(fit,collapsed,mobile){
- let size='';
- if(P.shape===3){
-  // Project the sphere silhouette using the same focal length and camera distance as WebGL.
-  const r=P.sphereRadius;
-  const diameter=innerHeight*2.45*zoom*fit*r/Math.sqrt(5.6**2-r**2);
-  const width=innerWidth-(collapsed||mobile?0:320);
-  const height=innerHeight*(mobile&&!collapsed?.58:1);
-  size=(.72*Math.min(diameter*.21,width*.25,height*.31)).toFixed(2)+'px';
- }
- if(size!==lastTitleSize){
-  titleLayer.style.fontSize=size;
-  lastTitleSize=size;
- }
-}
+// biOM_clock layout and minute transitions, measured in Helvetica.
+(()=>{
+  const drawingArea=$('#clock'),screenCtx=drawingArea.getContext('2d');
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  let clockDigits=null,previousClockDigits=null,clockTransitionStart=0,pixelRatio=1;
+  const clockFontUnits=1000,clockGlyphs={};
+  const font=size=>`700 ${size}px Helvetica, "Helvetica Neue", Arial, sans-serif`;
+  screenCtx.font=font(clockFontUnits);
+  screenCtx.textAlign='center';
+  for(const char of '0123456789:'){
+    const m=screenCtx.measureText(char);
+    clockGlyphs[char]={advance:m.width,bounds:[m.width/2-m.actualBoundingBoxLeft,-m.actualBoundingBoxDescent,m.width/2+m.actualBoundingBoxRight,m.actualBoundingBoxAscent]};
+  }
+  function drawClockGlyph(digit,x,baseline,scale){
+    screenCtx.font=font(scale*clockFontUnits);
+    screenCtx.textAlign='center';
+    screenCtx.fillText(digit,x,baseline);
+  }
+  function smoothstep(value) {
+    const t = Math.max(0, Math.min(1, value));
+    return t * t * (3 - 2 * t);
+  }
+  function clockLayout(center,time='0440') {
+    const areaWidth=drawingArea.clientWidth;
+    const fontSize=Math.min(areaWidth*.27,drawingArea.clientHeight*.38);
+    const scale=fontSize/clockFontUnits;
+    const zero=clockGlyphs['0'].bounds;
+    const baseline=center.y+(zero[1]+zero[3])*scale/2;
+    const digitWidth=Math.max(...Array.from('0123456789',digit=>clockGlyphs[digit].advance))*scale;
+    const stride=digitWidth-fontSize*.012;
+    // Measure from the visible edges so narrow digits and wide windows keep the same gap.
+    const colon=clockGlyphs[':'];
+    const gap=fontSize*.09;
+    const left=clockGlyphs[time[1]],right=clockGlyphs[time[2]];
+    const hourX=center.x-gap+(colon.bounds[0]-colon.advance/2-left.bounds[2]+left.advance/2)*scale;
+    const minuteX=center.x+gap+(colon.bounds[2]-colon.advance/2-right.bounds[0]+right.advance/2)*scale;
+    const positions=[hourX-stride,hourX,minuteX,minuteX+stride];
+    return {fontSize,scale,zero,baseline,digitWidth,positions};
+  }
+  function drawClock(center,now,foreground=true) {
+    const hours=String(now.getHours()).padStart(2,'0');
+    const minutes=String(now.getMinutes()).padStart(2,'0');
+    const time=hours+minutes;
+    const {fontSize,scale,zero,baseline,positions}=clockLayout(center,time);
+    screenCtx.save();
+    screenCtx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+    screenCtx.fillStyle='#ffffff';
+    if (!foreground) {
+      const bounds=clockGlyphs[':'].bounds;
+      const colonBaseline=center.y+(bounds[1]+bounds[3])*scale/2;
+      drawClockGlyph(':',center.x,colonBaseline,scale);
+      screenCtx.restore();
+      return;
+    }
+    const timestamp=performance.now();
+    if (clockDigits !== time) {
+      previousClockDigits=clockDigits && now.getSeconds()<2 && !reducedMotion.matches ? clockDigits : null;
+      clockDigits=time;
+      clockTransitionStart=timestamp;
+    }
+    const progress=previousClockDigits ? smoothstep((timestamp-clockTransitionStart)/650) : 1;
+    if (progress>=1) previousClockDigits=null;
+    const previousPositions=previousClockDigits ? clockLayout(center,previousClockDigits).positions : positions;
+    const travel=fontSize*.42;
+    for (let i=0;i<clockDigits.length;i++) {
+      const digit=clockDigits[i],previous=previousClockDigits?.[i];
+      const x=previousPositions[i]+(positions[i]-previousPositions[i])*progress;
+      if (previous && previous!==digit) {
+        screenCtx.save();
+        screenCtx.beginPath();
+        screenCtx.rect(0,baseline-zero[3]*scale-3,drawingArea.clientWidth,
+          (zero[3]-zero[1])*scale+6);
+        screenCtx.clip();
+        screenCtx.globalAlpha=1-progress;
+        drawClockGlyph(previous,previousPositions[i],baseline-travel*progress,scale);
+        screenCtx.globalAlpha=progress;
+        drawClockGlyph(digit,positions[i],baseline+travel*(1-progress),scale);
+        screenCtx.restore();
+      } else drawClockGlyph(digit,x,baseline,scale);
+    }
+    screenCtx.restore();
+  }
+
+  let frame,timer;
+  function paint(){
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    const w=drawingArea.clientWidth,h=drawingArea.clientHeight;
+    pixelRatio=devicePixelRatio||1;
+    const width=Math.round(w*pixelRatio),height=Math.round(h*pixelRatio);
+    if(drawingArea.width!==width||drawingArea.height!==height){
+      drawingArea.width=width; drawingArea.height=height;
+    }
+    screenCtx.clearRect(0,0,width,height);
+    const center={x:w/2,y:h/2},now=new Date();
+    drawClock(center,now,false);
+    drawClock(center,now);
+    drawingArea.setAttribute('aria-label',clockDigits.slice(0,2)+':'+clockDigits.slice(2));
+    if(previousClockDigits) frame=requestAnimationFrame(paint);
+    else timer=setTimeout(paint,60000-Date.now()%60000+10);
+  }
+  new ResizeObserver(paint).observe(drawingArea);
+  document.addEventListener('visibilitychange',paint);
+  paint();
+})();
 function start(){
  if(!gl)throw Error('Браузер или устройство не поддерживает WebGL 2.');
  const sim=program(updateVS,updateFS,true),draw=program(renderVS,renderFS),fiber=program(fiberVS,fiberFS),trail=program(trailVS,trailFS);
@@ -496,6 +584,10 @@ function start(){
   gl.bindVertexArray(vaos[src]);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,feedback);gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,buffers[1-src]);gl.enable(gl.RASTERIZER_DISCARD);gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,count);gl.endTransformFeedback();gl.disable(gl.RASTERIZER_DISCARD);gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);gl.bindVertexArray(null);src=1-src;
  }
  function render(now){
+  if(document.getElementById('biom')){
+   document.addEventListener('particles-resume',()=>requestAnimationFrame(render),{once:true});
+   return;
+  }
   let dt=Math.min(.035,Math.max(.001,(now-last)/1000));last=now;
   const dpr=Math.min(devicePixelRatio||1,1.8),w=Math.floor(innerWidth*dpr),h=Math.floor(innerHeight*dpr);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}
@@ -507,7 +599,7 @@ function start(){
   const collapsed=true,mobile=innerWidth<=700;
   const offsetX=collapsed||mobile?0:-Math.min(.38,320/innerWidth);const offsetY=!collapsed&&mobile?.28:0;
   const fit=mobile?Math.min(1,innerWidth/innerHeight*1.35):Math.min(1,(innerWidth-(collapsed?0:300))/innerHeight*.95);
-  sizeTitle(fit,collapsed,mobile);
+
   if(!pause&&P.auto)yaw+=dt*.10*P.speed;
   updateCursor(dt,w/h,fit,offsetX,offsetY);
   if(!pause){t+=dt*P.speed;simulate(dt*P.speed,false,P.count);}
@@ -541,3 +633,23 @@ function start(){
  requestAnimationFrame(render);
 }
 try{start()}catch(e){console.error(e);fail(e.message)}
+const clockOptions=$('#clock-options');
+for(const choice of clockOptions.querySelectorAll('button')){
+ choice.onclick=()=>{
+  const biom=$('#biom');
+  if(choice.dataset.clock==='biom'&&!biom){
+   const view=document.createElement('iframe');
+   view.id='biom';
+   view.title='Часы Биом';
+   view.src='./biom.html';
+   document.body.append(view);
+   cursor.inside=false;
+  }else if(choice.dataset.clock==='particles'&&biom){
+   biom.remove();
+   document.dispatchEvent(new Event('particles-resume'));
+  }
+  for(const option of clockOptions.querySelectorAll('button'))option.setAttribute('aria-pressed',String(choice===option));
+  clockOptions.hidePopover();
+  $('#switch-clock').focus({preventScroll:true});
+ };
+}
