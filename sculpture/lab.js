@@ -443,6 +443,23 @@ function program(v,f,tf){const p=gl.createProgram();const vs=shader(gl.VERTEX_SH
 function uniforms(prog,names){return Object.fromEntries(names.split(' ').map(k=>[k,gl.getUniformLocation(prog,k)]))}
 const maxParticles=300000;
 function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}
+const titleLayer=$('.sculpture-title');
+let lastTitleSize='';
+function sizeTitle(fit,collapsed,mobile){
+ let size='';
+ if(P.shape===3){
+  // Project the sphere silhouette using the same focal length and camera distance as WebGL.
+  const r=P.sphereRadius;
+  const diameter=innerHeight*2.45*zoom*fit*r/Math.sqrt(5.6**2-r**2);
+  const width=innerWidth-(collapsed||mobile?0:320);
+  const height=innerHeight*(mobile&&!collapsed?.58:1);
+  size=Math.min(diameter*.21,width*.25,height*.31).toFixed(2)+'px';
+ }
+ if(size!==lastTitleSize){
+  titleLayer.style.fontSize=size;
+  lastTitleSize=size;
+ }
+}
 function start(){
  if(!gl)throw Error('Браузер или устройство не поддерживает WebGL 2.');
  const sim=program(updateVS,updateFS,true),draw=program(renderVS,renderFS),fiber=program(fiberVS,fiberFS),trail=program(trailVS,trailFS);
@@ -502,6 +519,7 @@ function start(){
   const collapsed=true,mobile=innerWidth<=700;
   const offsetX=collapsed||mobile?0:-Math.min(.38,320/innerWidth);const offsetY=!collapsed&&mobile?.28:0;
   const fit=mobile?Math.min(1,innerWidth/innerHeight*1.35):Math.min(1,(innerWidth-(collapsed?0:300))/innerHeight*.95);
+  sizeTitle(fit,collapsed,mobile);
   if(!pause&&P.auto&&!drag)yaw+=dt*.10*P.speed;
   updateCursor(dt,w/h,fit,offsetX,offsetY);
   if(!pause){t+=dt*P.speed;simulate(dt*P.speed,false,P.count);}
