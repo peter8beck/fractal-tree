@@ -584,10 +584,6 @@ function start(){
   gl.bindVertexArray(vaos[src]);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,feedback);gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,buffers[1-src]);gl.enable(gl.RASTERIZER_DISCARD);gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,count);gl.endTransformFeedback();gl.disable(gl.RASTERIZER_DISCARD);gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK,null);gl.bindVertexArray(null);src=1-src;
  }
  function render(now){
-  if(document.getElementById('biom')){
-   document.addEventListener('particles-resume',()=>requestAnimationFrame(render),{once:true});
-   return;
-  }
   let dt=Math.min(.035,Math.max(.001,(now-last)/1000));last=now;
   const dpr=Math.min(devicePixelRatio||1,1.8),w=Math.floor(innerWidth*dpr),h=Math.floor(innerHeight*dpr);
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h)}
@@ -633,23 +629,3 @@ function start(){
  requestAnimationFrame(render);
 }
 try{start()}catch(e){console.error(e);fail(e.message)}
-const clockOptions=$('#clock-options');
-for(const choice of clockOptions.querySelectorAll('button')){
- choice.onclick=()=>{
-  const biom=$('#biom');
-  if(choice.dataset.clock==='biom'&&!biom){
-   const view=document.createElement('iframe');
-   view.id='biom';
-   view.title='Часы Биом';
-   view.src='./biom.html';
-   document.body.append(view);
-   cursor.inside=false;
-  }else if(choice.dataset.clock==='particles'&&biom){
-   biom.remove();
-   document.dispatchEvent(new Event('particles-resume'));
-  }
-  for(const option of clockOptions.querySelectorAll('button'))option.setAttribute('aria-pressed',String(choice===option));
-  clockOptions.hidePopover();
-  $('#switch-clock').focus({preventScroll:true});
- };
-}
