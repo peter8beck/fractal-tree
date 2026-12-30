@@ -2195,17 +2195,22 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   let clockTransitionStart = 0;
   let shuffleFrame = null;
 
-  function clockLayout(center) {
+  // Reserve the widest inner digits when placing the floating controls.
+  function clockLayout(center,time='0440') {
     const areaWidth=drawingArea.clientWidth;
     const fontSize=Math.min(areaWidth*.27,drawingArea.clientHeight*.38);
-    const offset=Math.min(areaWidth*.19,fontSize*.82);
     const scale=fontSize/clockFontUnits;
     const zero=clockGlyphs['0'].bounds;
     const baseline=center.y+(zero[1]+zero[3])*scale/2;
     const digitWidth=Math.max(...Array.from('0123456789',digit=>clockGlyphs[digit].advance))*scale;
-    const stride=digitWidth-fontSize*.018;
-    const positions=[center.x-offset-stride/2,center.x-offset+stride/2,
-      center.x+offset-stride/2,center.x+offset+stride/2];
+    const stride=digitWidth-fontSize*.012;
+    // Measure from the visible edges so narrow digits and wide windows keep the same gap.
+    const colon=clockGlyphs[':'];
+    const gap=fontSize*.09;
+    const left=clockGlyphs[time[1]],right=clockGlyphs[time[2]];
+    const hourX=center.x-gap+(colon.bounds[0]-colon.advance/2-left.bounds[2]+left.advance/2)*scale;
+    const minuteX=center.x+gap+(colon.bounds[2]-colon.advance/2-right.bounds[0]+right.advance/2)*scale;
+    const positions=[hourX-stride,hourX,minuteX,minuteX+stride];
     return {fontSize,scale,zero,baseline,digitWidth,positions};
   }
 
@@ -2274,7 +2279,8 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   function drawClock(center,now,foreground=true) {
     const hours=String(now.getHours()).padStart(2,'0');
     const minutes=String(now.getMinutes()).padStart(2,'0');
-    const {fontSize,scale,zero,baseline,digitWidth,positions}=clockLayout(center);
+    const time=hours+minutes;
+    const {fontSize,scale,zero,baseline,positions}=clockLayout(center,time);
     screenCtx.save();
     screenCtx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
     screenCtx.fillStyle='#ffffff';
@@ -2285,7 +2291,6 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
       screenCtx.restore();
       return;
     }
-    const time=hours+minutes;
     const timestamp=performance.now();
     if (clockDigits !== time) {
       previousClockDigits=clockDigits && now.getSeconds()<2 && !reducedMotion.matches ? clockDigits : null;
@@ -2294,21 +2299,23 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     }
     const progress=previousClockDigits ? smoothstep((timestamp-clockTransitionStart)/650) : 1;
     if (progress>=1) previousClockDigits=null;
+    const previousPositions=previousClockDigits ? clockLayout(center,previousClockDigits).positions : positions;
     const travel=fontSize*.42;
     for (let i=0;i<clockDigits.length;i++) {
       const digit=clockDigits[i],previous=previousClockDigits?.[i];
+      const x=previousPositions[i]+(positions[i]-previousPositions[i])*progress;
       if (previous && previous!==digit) {
         screenCtx.save();
         screenCtx.beginPath();
-        screenCtx.rect(positions[i]-digitWidth/2,baseline-zero[3]*scale-3,digitWidth,
+        screenCtx.rect(0,baseline-zero[3]*scale-3,drawingArea.clientWidth,
           (zero[3]-zero[1])*scale+6);
         screenCtx.clip();
         screenCtx.globalAlpha=1-progress;
-        drawClockGlyph(previous,positions[i],baseline-travel*progress,scale);
+        drawClockGlyph(previous,previousPositions[i],baseline-travel*progress,scale);
         screenCtx.globalAlpha=progress;
         drawClockGlyph(digit,positions[i],baseline+travel*(1-progress),scale);
         screenCtx.restore();
-      } else drawClockGlyph(digit,positions[i],baseline,scale);
+      } else drawClockGlyph(digit,x,baseline,scale);
     }
     screenCtx.restore();
   }
