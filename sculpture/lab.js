@@ -10,29 +10,18 @@ const palettes=[
 const speedPalette=['#102046','#2558ab','#3ab5c8','#ff8c63'];
 const shapeScale=()=>P.shape===3?P.sphereRadius/1.75:P.shape===4?P.squareSize/3.5:1;
 let pause=false,yaw=-.36,pitch=.54,zoom=1,resetRequested=true;
-let drag=false,lx=0,ly=0,touchForce=false;
 const cursor={inside:false,x:0,y:0,force:0,position:[0,0,0],radius:1.4};
 function trackCursor(e){cursor.x=e.clientX;cursor.y=e.clientY;cursor.inside=true;}
 canvas.onpointerenter=e=>{if(e.pointerType!=='touch')trackCursor(e)};
 canvas.onpointerleave=()=>{cursor.inside=false};
-canvas.onpointerdown=e=>{
- trackCursor(e);lx=e.clientX;ly=e.clientY;
- touchForce=e.pointerType==='touch'&&P.cursorMode!==0;drag=!touchForce;
- canvas.setPointerCapture(e.pointerId);
-};
-canvas.onpointermove=e=>{
- if(e.pointerType!=='touch'||touchForce)trackCursor(e);
- if(!drag)return;
- yaw+=(e.clientX-lx)*.006;pitch=Math.max(-1.45,Math.min(1.45,pitch+(e.clientY-ly)*.006));lx=e.clientX;ly=e.clientY;
-};
-canvas.onpointerup=e=>{drag=false;touchForce=false;if(e.pointerType==='touch'||document.elementFromPoint(e.clientX,e.clientY)!==canvas)cursor.inside=false;};
-canvas.onpointercancel=()=>{drag=false;touchForce=false;cursor.inside=false;};
-canvas.onlostpointercapture=()=>{drag=false;touchForce=false;};
-window.addEventListener('blur',()=>{cursor.inside=false;drag=false;touchForce=false;cursor.force=0;});
+canvas.onpointerdown=canvas.onpointermove=trackCursor;
+canvas.onpointerup=e=>{if(e.pointerType!=='mouse')cursor.inside=false};
+canvas.onpointercancel=()=>{cursor.inside=false};
+window.addEventListener('blur',()=>{cursor.inside=false;cursor.force=0});
 function updateCursor(dt,aspect,fit,offsetX,offsetY){
  const scale=shapeScale();
  cursor.radius=P.cursorRadius/scale;
- const enabled=cursor.inside&&!drag&&P.cursorMode!==0;
+ const enabled=cursor.inside&&P.cursorMode!==0;
  let target=enabled?(P.cursorMode===1?1:-1)*P.cursorStrength/scale:0;
  const blend=1-Math.exp(-dt*16);
  if(enabled){
@@ -51,7 +40,6 @@ function updateCursor(dt,aspect,fit,offsetX,offsetY){
  cursor.force+=(target-cursor.force)*blend;
  if(Math.abs(cursor.force)<.001)cursor.force=0;
 }
-canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.48,Math.min(2.6,zoom*Math.exp(-e.deltaY*.001)))},{passive:false});
 const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:true,stencil:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
 function fail(e){$('#error').textContent='WebGL 2 не запустился.\n'+e;$('#error').classList.remove('hidden')}
 const COMMON=`
@@ -453,7 +441,7 @@ function sizeTitle(fit,collapsed,mobile){
   const diameter=innerHeight*2.45*zoom*fit*r/Math.sqrt(5.6**2-r**2);
   const width=innerWidth-(collapsed||mobile?0:320);
   const height=innerHeight*(mobile&&!collapsed?.58:1);
-  size=Math.min(diameter*.21,width*.25,height*.31).toFixed(2)+'px';
+  size=(.72*Math.min(diameter*.21,width*.25,height*.31)).toFixed(2)+'px';
  }
  if(size!==lastTitleSize){
   titleLayer.style.fontSize=size;
@@ -520,7 +508,7 @@ function start(){
   const offsetX=collapsed||mobile?0:-Math.min(.38,320/innerWidth);const offsetY=!collapsed&&mobile?.28:0;
   const fit=mobile?Math.min(1,innerWidth/innerHeight*1.35):Math.min(1,(innerWidth-(collapsed?0:300))/innerHeight*.95);
   sizeTitle(fit,collapsed,mobile);
-  if(!pause&&P.auto&&!drag)yaw+=dt*.10*P.speed;
+  if(!pause&&P.auto)yaw+=dt*.10*P.speed;
   updateCursor(dt,w/h,fit,offsetX,offsetY);
   if(!pause){t+=dt*P.speed;simulate(dt*P.speed,false,P.count);}
 
