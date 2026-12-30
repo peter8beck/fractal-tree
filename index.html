@@ -62,7 +62,7 @@ canvas { position: absolute; inset: 0; z-index: -1; display: block; width: 100%;
   height: 36px;
   padding: 0 10px;
   border-radius: 999px;
-  background: #078d52;
+  background: var(--bg);
   color: #fff;
   white-space: nowrap;
   font-size: 12px;
@@ -142,12 +142,12 @@ input::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%
   height: 36px;
   padding: 0;
   border-radius: 50%;
-  background: #078d52;
+  background: var(--bg);
   color: #fff;
   display: grid;
   place-items: center;
 }
-#legacy-actions button:hover { background: #087747; color: #fff; }
+#legacy-actions button:hover { color: var(--muted); }
 #legacy-settings button:hover { color: var(--muted); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 540px) {
@@ -2780,7 +2780,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   syncClockMinute();
 })();
 </script>
-<link rel="stylesheet" href="./tree-controls.css?v=06096e28aa">
+<link rel="stylesheet" href="./tree-controls.css?v=489b1ebaa3">
 <script type="module" src="./tree-controls.js?v=2bd3a3c676"></script>
 </body>
 </html>
