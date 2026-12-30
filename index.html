@@ -926,25 +926,10 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     return segments;
   }
 
-  function stoneHull(points) {
-    const sorted = [...points].sort((a,b) => a[0]-b[0] || a[1]-b[1]);
-    const cross = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-    const half = list => {
-      const result = [];
-      for (const point of list) {
-        while (result.length >= 2 && cross(result.at(-2),result.at(-1),point) <= 1e-9) result.pop();
-        result.push(point);
-      }
-      return result.slice(0,-1);
-    };
-    return [...half(sorted),...half([...sorted].reverse())];
-  }
-
   function buildRockPlant(settings) {
     const stone = buildStoneCells(settings.seed,settings.soilCells,settings.soilDistortion,
       settings.soilStretch,settings.soilSize);
     const points = stone.cells.flatMap(cell => cell.renderContour || []);
-    const hull = stoneHull(points);
     const minX = Math.min(...points.map(point=>point[0]));
     const maxX = Math.max(...points.map(point=>point[0]));
     const minY = Math.min(...points.map(point=>point[1]));
@@ -958,48 +943,49 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     const {segments,chain,twig} = growthGraph(settings);
     const rng = (i,key) => random(settings.seed,84100+i*71+key);
     const surfaceAt=(x,lower=false)=>stoneAttachment(stone.cells,x,lower);
-    if (settings.plantType === 'hanging') {
-      const count = (favorable ? 7 : 4)+Math.floor(rng(0,31)*4);
-      const steps = Math.max(5,Math.min(14,matureDepth(settings)+4));
+    if (settings.plantType === 'hanging' || settings.plantType === 'vine') {
+      const vine = settings.plantType === 'vine';
+      const count = vine ? 2+Math.floor(rng(0,1)*2) : (favorable ? 7 : 4)+Math.floor(rng(0,31)*4);
+      const steps = Math.max(6,Math.min(14,matureDepth(settings)+4));
       const deviation = settings.stemDeviation/100;
+      const noise = settings.localNoise/100;
+      const breadth = Math.max(height,span*.65);
+      const leadingSide = rng(0,38)<.5 ? -1 : 1;
+      const archSteps = 10;
       for (let i=0;i<count;i++) {
-        const t = (i+.5)/count;
-        const {x,y}=surfaceAt(minX+span*(.08+.84*t),true);
-        const side = t<.5 ? -1 : 1;
-        const length = Math.max(height,span*.65)*(1.5+1.2*rng(i,32))*reach;
-        const bend = side*(.1+.28*deviation)*length;
-        const points = Array.from({length:steps+1},(_,j) => {
-          const a = j/steps;
-          return [x+bend*a+Math.sin(a*5+rng(i,33)*6)*length*.08*a*settings.localNoise/100,
-            y+length*(.65*a+.35*a*a)];
-        });
-        const limbs = chain(points,.11+.05*rng(i,34));
-        for (let j=1;j<limbs.length;j+=favorable ? 1 : 2) {
-          twig(limbs[j],(j%4 ? -1:1)*length*.09,length*.08,.04);
+        const side = i%2 ? -leadingSide : leadingSide;
+        const lane = (Math.floor(i/2)+.5)/Math.ceil(count/2);
+        const root = surfaceAt(center[0]+side*span*(.06+.31*lane));
+        const edge = side<0 ? minX : maxX;
+        const spread = (.05+.35*lane+.21*rng(i,32))*reach*span;
+        const overhang = vine && i===0
+          ? span*(.13+.18*rng(i,39))
+          : Math.abs(edge-root.x)+spread;
+        const rise = root.y-minY+breadth*reach*(.18+.33*rng(i,33));
+        const length = breadth*reach*(vine ? 1.55+1.08*rng(i,34) : 1.08+1.31*rng(i,34));
+        const phase = rng(i,35)*2*Math.PI;
+        const drift = (rng(i,36)-.5)*deviation*.32;
+        const path = [[root.x,root.y]];
+        // The shoot clears the upper lip before turning into a vertical cascade.
+        for (let j=1;j<=archSteps;j++) {
+          const t=j/archSteps;
+          path.push([root.x+side*overhang*t*t*(3-2*t),root.y-4*rise*t*(1-t)]);
         }
-      }
-    } else if (settings.plantType === 'vine') {
-      const topIndex = hull.reduce((best,p,i) => p[1]<hull[best][1] ? i : best,0);
-      const count = 2+Math.floor(rng(0,1)*2);
-      for (let i=0;i<count;i++) {
-        const direction = i%2 ? -1 : 1;
-        const path = [];
-        const stages = Math.max(4,Math.round(hull.length*(.55+.65*reach)));
-        for (let j=0;j<=stages;j++) {
-          const index=((topIndex+direction*j)%hull.length+hull.length)%hull.length;
-          const p = hull[index];
-          const offset = .82+(.08+.1*settings.localNoise/100+.12*settings.stemDeviation/100)*Math.sin(j*.8+i*2)+.08*i;
-          path.push([center[0]+(p[0]-center[0])*offset,center[1]+(p[1]-center[1])*offset]);
+        const [x,y]=path.at(-1);
+        for (let j=1;j<=steps;j++) {
+          const t=j/steps;
+          const sway=(vine ? .11 : .063)*(.4+noise)*Math.sin(t*5+phase);
+          path.push([x+length*t*t*(drift+sway),y+length*t]);
         }
-        const root=surfaceAt(path[0][0]);
-        path[0]=[root.x,root.y];
-        const limbs = chain(path,.10+.035*rng(i,2));
-        for (let j=1;j<limbs.length;j+=2) {
-          const line = segments[limbs[j]];
-          const dx = line.endX-center[0], dy = line.endY-center[1];
-          const length = Math.max(.01,Math.hypot(dx,dy));
-          const shoot = span*(.18+.14*rng(i+j,3))*reach;
-          twig(limbs[j],dx/length*shoot,dy/length*shoot,.04);
+        const limbs=chain(path,vine ? .15 : .11+.05*rng(i,37));
+        for (const [j,id] of limbs.entries()) {
+          const line=segments[id];
+          line.bendFactor=.15+.57*Math.max(0,j-archSteps+1)/steps;
+          line.leafy=j>=2;
+          if (j<2 || (!favorable && j%2)) continue;
+          const direction=(i+j)%2 ? -1 : 1;
+          const size=length*(.04+.052*rng(i,41+j));
+          twig(id,direction*size,j<archSteps-1 ? -size*.63 : size*.72,.035);
         }
       }
     } else if (settings.plantType === 'rhizome') {
@@ -2293,7 +2279,9 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
     screenCtx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
     screenCtx.fillStyle='#ffffff';
     if (!foreground) {
-      drawClockGlyph(':',center.x,baseline,scale);
+      const bounds=clockGlyphs[':'].bounds;
+      const colonBaseline=center.y+(bounds[1]+bounds[3])*scale/2;
+      drawClockGlyph(':',center.x,colonBaseline,scale);
       screenCtx.restore();
       return;
     }
