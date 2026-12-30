@@ -1,105 +1,15 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const canvas=$('#canvas');
-const defaults={geometry:2,trailDuration:.8,fiberLength:.12,shape:0,sphereSurface:0,palette:0,prismMode:1,speedWarm:1.3,depthNear:"#ffffff",depthFar:"#000000",auto:true,turbulence:1.2,frequency:1.5,speed:0.85,attraction:2.2,swirl:0.7,gravity:0,damping:1.8,count:120000,size:1.55,opacity:0.68,sphereRadius:1.75,squareSize:3.5,squareRoundness:.25,cursorMode:2,cursorRadius:1.4,cursorStrength:8};
+const defaults={geometry:1,trailDuration:.8,fiberLength:.12,shape:3,sphereSurface:0,palette:0,prismMode:1,speedWarm:1.3,depthNear:"#ffffff",depthFar:"#000000",auto:true,turbulence:1.2,frequency:1.5,speed:0.85,attraction:2.2,swirl:0.7,gravity:0,damping:1.8,count:120000,size:4.3,opacity:0.68,sphereRadius:1.75,squareSize:3.5,squareRoundness:.25,cursorMode:1,cursorRadius:1.4,cursorStrength:8};
 const P={...defaults};
-const handControl={enabled:false,sign:0,x:.5,y:.5,lastSeen:0};
-const preset01=Object.freeze({shape:3,sphereRadius:1.65,auto:false,geometry:0,palette:0,turbulence:1.2,frequency:1.5,speed:.85,attraction:.6,swirl:-.75,gravity:-1.2,damping:1.7,count:300000,size:4.9,opacity:1});
 const palettes=[
  {name:'Prism',colors:['#2a1e57','#3ab5c8','#ff8c63','#fff2c9']},
  {name:'Карта глубины',colors:['#000000','#555555','#aaaaaa','#ffffff']}
 ];
 const speedPalette=['#102046','#2558ab','#3ab5c8','#ff8c63'];
-const settings=[
- ['speedColorParams','speedWarm','Порог оранжевого',.1,5,.05],
- ['sphereParams','sphereRadius','Радиус шара',.5,3.5,.05],
- ['squareParams','squareSize','Сторона куба',1,7,.05],
- ['squareParams','squareRoundness','Скругление',0,1,.01],
- ['trails','trailDuration','Длина следа, с',.15,2.4,.05],
- ['fibers','fiberLength','Длина волокон',.015,.35,.005],
- ['motion','turbulence','Турбулентность',0,4,.05],
- ['motion','frequency','Масштаб поля',.3,4,.05],
- ['motion','speed','Скорость',.05,2,.05],
- ['motion','attraction','Притяжение к форме',0,5,.1],
- ['motion','swirl','Вращение потока',-2,2,.05],
- ['motion','gravity','Гравитация',-2,2,.05],
- ['motion','damping','Сопротивление',.2,4,.1],
- ['cursorParams','cursorRadius','Радиус действия',.15,3.5,.05],
- ['cursorParams','cursorStrength','Сила курсора',0,24,.5],
- ['particles','count','Количество',300,300000,100],
- ['particles','size','Толщина / размер',.5,40,.05],
- ['particles','opacity','Плотность свечения',.1,1,.02]
-];
-let controls={};
 const shapeScale=()=>P.shape===3?P.sphereRadius/1.75:P.shape===4?P.squareSize/3.5:1;
-const storageKey='data-sculpture-lab.settings.v1';
-function readSettings(){try{return JSON.parse(localStorage.getItem(storageKey)||'null')}catch{return null}}
-const stored=readSettings();
-const clampNumber=(v,min,max,fallback)=>typeof v==='number'&&Number.isFinite(v)?Math.min(max,Math.max(min,v)):fallback;
-function discrete(v,max,fallback){return Number.isInteger(v)&&v>=0&&v<=max?v:fallback}
-function readParams(old,paletteVersion=2,prismFallback=defaults.prismMode,previousStroke=null){
- const result={...defaults};
- if(!old||typeof old!=='object')return result;
- // Legacy presets using an unavailable particle mode become points.
- const removedMode=Number.isInteger(old.geometry)&&old.geometry>2;
- result.geometry=discrete(old.geometry,2,removedMode?0:defaults.geometry);
- result.shape=discrete(old.shape,4,defaults.shape);
- result.sphereSurface=discrete(old.sphereSurface,1,defaults.sphereSurface);
- result.prismMode=discrete(old.prismMode,1,prismFallback);
- result.palette=paletteVersion===2?discrete(old.palette,palettes.length-1,defaults.palette):0;
- result.cursorMode=discrete(old.cursorMode,2,defaults.cursorMode);
- if(typeof old.auto==='boolean')result.auto=old.auto;
- for(const key of ['depthNear','depthFar'])if(typeof old[key]==='string'&&/^#[0-9a-f]{6}$/i.test(old[key]))result[key]=old[key];
- const particleSettings=removedMode&&previousStroke&&typeof previousStroke==='object'?previousStroke:old;
- for(const [,key,,min,max] of settings){
-  const source=['count','size','trailDuration'].includes(key)?particleSettings:old;
-  result[key]=clampNumber(source[key],min,max,defaults[key]);
- }
- result.count=Math.round(result.count/100)*100;
- return result;
-}
-if(stored?.params)Object.assign(P,readParams(stored.params,stored.paletteVersion??0,defaults.prismMode,stored.previousStroke));
-function makeMainPreset(){return {params:{...P}};}
-const presetCaptureVersion=27;
-let mainPreset=stored?.presetCaptureVersion===presetCaptureVersion&&stored?.mainPreset?.params
- ? {params:readParams(stored.mainPreset.params,2,0,stored.mainPreset.previousStroke)}
- : makeMainPreset();
-function saveSettings(){try{localStorage.setItem(storageKey,JSON.stringify({params:P,paletteVersion:2,mainPreset,presetCaptureVersion}));return true}catch{return false}}
-function syncControl(k){const el=controls[k];if(!el)return;const value=P[k];el.input.value=value;el.input.style.setProperty('--fill',((value-el.min)/(el.max-el.min)*100)+'%');el.value.textContent=k==='count'?value.toLocaleString('ru-RU'):value.toFixed(2);if(k==='count')el.input.setAttribute('aria-valuetext',String(value))}
-settings.forEach(([group,key,label,min,max,step])=>{let wrap=document.createElement('div');wrap.className='control';wrap.innerHTML='<label for="'+key+'">'+label+'<span class="value"></span></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">';$('#'+group).append(wrap);controls[key]={input:wrap.querySelector('input'),value:wrap.querySelector('.value'),min,max};syncControl(key);controls[key].input.addEventListener('input',e=>{P[key]=Number(e.target.value);if(key==='squareRoundness'&&P.shape===4&&pause)resetRequested=true;syncControl(key);saveSettings()})});
-palettes.forEach((pal,i)=>{const b=document.createElement('button');b.className='palette'+(i===0?' active':'');b.innerHTML='<div class="swatch" style="background:linear-gradient(110deg,'+pal.colors.join(',')+')"></div><span>'+pal.name+'</span>';b.onclick=()=>{P.palette=i;syncButtons()};$('#palettes').append(b)});
-function syncButtons(){document.querySelectorAll('[data-geometry]').forEach(b=>{b.classList.toggle('active',+b.dataset.geometry===P.geometry);b.setAttribute('aria-pressed',String(+b.dataset.geometry===P.geometry))});$('#fibers').classList.toggle('hidden',P.geometry!==1);$('#trails').classList.toggle('hidden',P.geometry!==2);document.querySelectorAll('[data-shape]').forEach(b=>{b.classList.toggle('active',+b.dataset.shape===P.shape);b.setAttribute('aria-pressed',String(+b.dataset.shape===P.shape))});document.querySelectorAll('.palette').forEach((b,i)=>{b.classList.toggle('active',i===P.palette);b.setAttribute('aria-pressed',String(i===P.palette))});document.querySelectorAll('[data-cursor]').forEach(b=>{b.classList.toggle('active',+b.dataset.cursor===P.cursorMode);b.setAttribute('aria-pressed',String(+b.dataset.cursor===P.cursorMode))});$('#cursorParams').classList.toggle('hidden',P.cursorMode===0&&!handControl.enabled);$('#auto').checked=P.auto;$('#sphereParams').classList.toggle('hidden',P.shape!==3);$('#sphereFill').classList.toggle('hidden',P.shape!==3);$('#squareParams').classList.toggle('hidden',P.shape!==4);
- document.querySelectorAll('[data-surface]').forEach(b=>{b.classList.toggle('active',+b.dataset.surface===P.sphereSurface);b.setAttribute('aria-pressed',String(+b.dataset.surface===P.sphereSurface))});
- $('#prismParams').classList.toggle('hidden',P.palette!==0);$('#depthParams').classList.toggle('hidden',P.palette!==1);$('#depthNear').value=P.depthNear;$('#depthFar').value=P.depthFar;$('#speedColorParams').classList.toggle('hidden',P.prismMode!==1);
- document.querySelectorAll('[data-prism]').forEach(b=>{b.classList.toggle('active',+b.dataset.prism===P.prismMode);b.setAttribute('aria-pressed',String(+b.dataset.prism===P.prismMode))});
- const swatch=$('#palettes .palette:first-child .swatch');if(swatch)swatch.style.background='linear-gradient(110deg,'+(P.prismMode===1?speedPalette:palettes[0].colors).join(',')+')';const depthSwatch=$('#palettes .palette:nth-child(2) .swatch');if(depthSwatch)depthSwatch.style.background='linear-gradient(110deg,'+P.depthFar+','+P.depthNear+')';saveSettings()}
-document.querySelectorAll('[data-shape]').forEach(b=>b.onclick=()=>{const next=+b.dataset.shape;if(next===P.shape)return;const from=P.shape;P.shape=next;if(next===3||next===4||from===4)resetRequested=true;if(next===4){yaw=-.36;pitch=.54;}syncButtons()});
-document.querySelectorAll('[data-geometry]').forEach(b=>b.onclick=()=>{const next=+b.dataset.geometry;if(next===P.geometry)return;P.geometry=next;syncButtons()});
-document.querySelectorAll('[data-surface]').forEach(b=>b.onclick=()=>{const next=+b.dataset.surface;if(next===P.sphereSurface)return;P.sphereSurface=next;if(P.shape===3)resetRequested=true;syncButtons()});
-document.querySelectorAll('[data-prism]').forEach(b=>b.onclick=()=>{P.prismMode=+b.dataset.prism;syncButtons()});
-document.querySelectorAll('[data-cursor]').forEach(b=>b.onclick=()=>{P.cursorMode=+b.dataset.cursor;syncButtons()});
-syncButtons();
-for(const key of ['depthNear','depthFar'])$('#'+key).addEventListener('input',e=>{P[key]=e.target.value;syncButtons()});
-$('#depthReset').onclick=()=>{P.depthNear=defaults.depthNear;P.depthFar=defaults.depthFar;syncButtons()};
-$('#auto').onchange=e=>{P.auto=e.target.checked;saveSettings()};
 let pause=false,yaw=-.36,pitch=.54,zoom=1,resetRequested=true;
-$('#preset01').onclick=()=>{
- // Restore the saved sphere configuration, including its particle mode.
- Object.assign(P,preset01,{cursorMode:2,sphereSurface:0,prismMode:0});resetRequested=true;Object.keys(preset01).forEach(syncControl);syncButtons();toast('Пресет 01 загружен');
-};
-$('#mainPreset').onclick=()=>{
- Object.assign(P,readParams(mainPreset.params,2,0));if(P.shape===4){yaw=-.36;pitch=.54;}
- resetRequested=true;syncButtons();Object.keys(controls).forEach(syncControl);toast('Основной пресет загружен');
-};
-$('#saveMainPreset').onclick=()=>{mainPreset=makeMainPreset();const saved=saveSettings();toast(saved?'Основной пресет сохранён':'Пресет сохранён только до перезагрузки')};
-$('#reset').onclick=()=>{Object.assign(P,defaults);Object.keys(controls).forEach(syncControl);syncButtons();yaw=-.36;pitch=.54;zoom=1;resetRequested=true};
-function togglePause(){pause=!pause;$('#play').innerHTML=pause?'<svg viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z"/></svg>':'<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>';$('#play').setAttribute('aria-label',pause?'Продолжить':'Пауза')}
-$('#play').onclick=togglePause;
-document.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|BUTTON|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();togglePause()}if(e.key==='Escape'&&document.body.classList.contains('collapsed'))togglePanel()});
-function togglePanel(){const hidden=document.body.classList.toggle('collapsed');$('#panelToggle').setAttribute('aria-expanded',String(!hidden));$('#panelToggle').setAttribute('aria-label',hidden?'Показать параметры':'Скрыть параметры')}
-$('#panelToggle').onclick=togglePanel;
-function toast(t){$('#toast').textContent=t;$('#toast').classList.remove('hidden');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.add('hidden'),2600)}
-$('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('Полноэкранный режим недоступен в этом окне')}};
 let drag=false,lx=0,ly=0,touchForce=false;
 const cursor={inside:false,x:0,y:0,force:0,position:[0,0,0],radius:1.4};
 function trackCursor(e){cursor.x=e.clientX;cursor.y=e.clientY;cursor.inside=true;}
@@ -122,20 +32,14 @@ window.addEventListener('blur',()=>{cursor.inside=false;drag=false;touchForce=fa
 function updateCursor(dt,aspect,fit,offsetX,offsetY){
  const scale=shapeScale();
  cursor.radius=P.cursorRadius/scale;
- const handActive=handControl.enabled&&handControl.sign!==0&&performance.now()-handControl.lastSeen<350;
- const mouseActive=!handControl.enabled&&cursor.inside&&!drag&&P.cursorMode!==0;
- const enabled=!drag&&(handActive||mouseActive);
- let target=enabled?(handActive?handControl.sign:P.cursorMode===1?1:-1)*P.cursorStrength/scale:0;
- const marker=$('#handTarget');
- marker.classList.toggle('hidden',!(enabled&&handActive));
- marker.classList.toggle('repel',handControl.sign<0);
+ const enabled=cursor.inside&&!drag&&P.cursorMode!==0;
+ let target=enabled?(P.cursorMode===1?1:-1)*P.cursorStrength/scale:0;
  const blend=1-Math.exp(-dt*16);
  if(enabled){
   // Inverse perspective at the central depth plane, then inverse orbit camera.
   const bounds=canvas.getBoundingClientRect();
-  const sx=handActive?offsetX+(2*handControl.x-1)*(1-Math.abs(offsetX)):2*(cursor.x-bounds.left)/Math.max(1,bounds.width)-1;
-  const sy=handActive?offsetY+(1-2*handControl.y)*(1-Math.abs(offsetY)):1-2*(cursor.y-bounds.top)/Math.max(1,bounds.height);
-  if(handActive){marker.style.left=(bounds.left+(sx+1)*.5*bounds.width)+'px';marker.style.top=(bounds.top+(1-sy)*.5*bounds.height)+'px';}
+  const sx=2*(cursor.x-bounds.left)/Math.max(1,bounds.width)-1;
+  const sy=1-2*(cursor.y-bounds.top)/Math.max(1,bounds.height);
   const vx=(sx-offsetX)*5.6*aspect/Math.max(.01,2.45*zoom*fit);
   const vy=(sy-offsetY)*5.6/Math.max(.01,2.45*zoom*fit);
   const cy=Math.cos(yaw),syaw=Math.sin(yaw),cx=Math.cos(pitch),sp=Math.sin(pitch);
@@ -595,7 +499,7 @@ function start(){
    if(!historyReady)initHistory();
    else if(!pause&&t-historyTime>=historyPeriod){historyHead=(historyHead+1)%7;copyHistory(historyHead);historyTime=t;historyPeriod=P.trailDuration/6;}
   }else historyReady=false;
-  const collapsed=document.body.classList.contains('collapsed'),mobile=innerWidth<=700;
+  const collapsed=true,mobile=innerWidth<=700;
   const offsetX=collapsed||mobile?0:-Math.min(.38,320/innerWidth);const offsetY=!collapsed&&mobile?.28:0;
   const fit=mobile?Math.min(1,innerWidth/innerHeight*1.35):Math.min(1,(innerWidth-(collapsed?0:300))/innerHeight*.95);
   if(!pause&&P.auto&&!drag)yaw+=dt*.10*P.speed;
@@ -631,4 +535,3 @@ function start(){
  requestAnimationFrame(render);
 }
 try{start()}catch(e){console.error(e);fail(e.message)}
-window.setupHandTracking?.(handControl,()=>{$('#cursorParams').classList.toggle('hidden',P.cursorMode===0&&!handControl.enabled)});
