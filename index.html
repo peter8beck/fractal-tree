@@ -162,26 +162,10 @@ main.settings-hidden { grid-template-columns: minmax(0,1fr); grid-template-rows:
 main.settings-hidden aside, main.settings-hidden #tree-ui-root { display: contents; }
 main.settings-hidden #legacy-settings, main.settings-hidden [data-slot="accordion"] { display: none; }
 main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
-/* Clock switcher */
-#switch-clock, #clock-options { position:fixed; top:16px; left:18px; color:white; font: 500 15px/1.2 "Helvetica Neue",Helvetica,Arial,sans-serif }
-#switch-clock { z-index:5; cursor:pointer; width:44px; height:44px; display:grid; place-content:center; gap:5px; border:0; background:none; filter:drop-shadow(0 1px 3px #0009) }
-#switch-clock i { display:block; width:22px; height:1.5px; background:currentColor }
-#switch-clock:has(+ :popover-open) i:first-child { transform:translateY(6.5px) rotate(45deg) }
-#switch-clock:has(+ :popover-open) i:nth-child(2) { opacity:0 }
-#switch-clock:has(+ :popover-open) i:last-child { transform:translateY(-6.5px) rotate(-45deg) }
-#clock-options { inset:64px auto auto 24px; margin:0; padding:5px; width:152px; border:0; border-radius:12px; background:#141416e8; backdrop-filter:blur(18px) }
-#clock-options a { text-decoration:none; box-sizing:border-box; border:0; width:100%; display:flex; align-items:center; justify-content:space-between; padding:0 14px; height:42px; background:none; color:inherit; border-radius:8px; font:inherit }
-#clock-options a:hover { background:#ffffff14 }
-#clock-options [aria-current=page]::after { content:""; width:6px; height:6px; border-radius:50%; background:currentColor }
 </style>
 </head>
 <body>
-<button id="switch-clock" aria-label="Выбрать часы" popovertarget="clock-options"><i></i><i></i><i></i></button>
-<nav popover id="clock-options" aria-label="Часы">
-  <a href="/" aria-current="page">Биом</a>
-  <a href="/sculpture/">Частицы</a>
-  <a href="/elastic/">Эластик</a>
-</nav>
+<script src="/menu.js" defer></script>
 <main class="settings-hidden">
 <canvas id="tree" role="img" aria-label="Фрактальное дерево на координатной сетке"></canvas>
 <div id="drawing-area" aria-hidden="true"></div>
