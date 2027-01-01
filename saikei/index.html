@@ -8,15 +8,14 @@ canvas{display:block;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
 #next:active{transform:scale(.96)}
 #seedWidget{--green:#078d52;position:absolute;top:16px;right:16px;z-index:2;display:flex;align-items:center;color:white;font:12px system-ui; font-variant-numeric:tabular-nums}
-#seedWidget label{display:flex;align-items:center;justify-content:center;gap:6px;width:148px;height:36px;background:var(--green);border-radius:999px;margin:0;cursor:text}
-#seedWidget label:focus-within,#next:focus-visible{outline:2px solid white;outline-offset:2px}
-#sid{appearance:textfield;width:calc(var(--digits,4)*1ch + 2px);height:100%;border:none;outline:none;background:transparent;color:inherit;font:inherit;font-weight:600;padding:0;margin:0}
-#sid::-webkit-inner-spin-button,#sid::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+#localTime{display:grid;place-items:center;width:148px;height:36px;background:var(--green);border-radius:999px;font-size:16px;font-weight:600}
+#next:focus-visible{outline:2px solid white;outline-offset:2px}
 #next{display:grid;place-items:center;background:var(--green);width:36px;height:36px;flex:none;padding:0;border-radius:50%}
 #next:hover{background:#087747;filter:none}
 </style>
 <script src="/menu.js?v=746d137" defer></script>
-<main><div id="seedWidget"><label>Сид<input id="sid" aria-label="Сид" type="number" min="0" max="4294967295" value="1743"></label><button id="next" type="button" aria-label="Случайный сид" title="Случайный сид"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 14 4 4-4 4M2 7h3c6 0 8 11 14 11h3M18 2l4 4-4 4M2 17h3c6 0 8-11 14-11h3"/></svg></button></div></main>
+<main><div id="seedWidget"><time id="localTime" title="Местное время"></time><button id="next" type="button" aria-label="Случайный сид" title="Случайный сид"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 14 4 4-4 4M2 7h3c6 0 8 11 14 11h3M18 2l4 4-4 4M2 17h3c6 0 8-11 14-11h3"/></svg></button></div></main>
 <script>
 /*
 The MIT License
@@ -916,8 +915,7 @@ function generate(){
  mountain.position.set(0,.91-max(g.boundingBox.max.y,grid.boundingBox.max.y)*.39,0)
  mountain.geometry.dispose();mountain.geometry=g
  plant=scatterPlants(points,N,noise,rockCover(pos,indices,N));plant()
- sid.value=seed
- fitSeed()
+
  draw()
 }
 function landscapePreset(id){
@@ -954,15 +952,6 @@ function applySeed(id){
  Object.assign(p,preset.params)
  generate()
 }
-function readSeed(){
- if(sid.value!==''&&sid.validity.valid)applySeed(Number(sid.value))
- else {sid.value=seed;fitSeed()}
-}
-function fitSeed(){sid.style.setProperty('--digits',Math.max(1,sid.value.length))}
-sid.oninput=fitSeed
-sid.onfocus=()=>sid.select()
-sid.onchange=()=>{readSeed();fitSeed()}
-sid.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();readSeed();sid.select()}}
 next.onclick=()=>{
  let id
  do{id=1000+Math.floor(Math.random()*9000)}while(id===seed)
@@ -984,5 +973,24 @@ main.onkeydown=e=>{
 main.onpointerdown=e=>{if(e.target===renderer.domElement)main.setPointerCapture(e.pointerId)}
 main.onpointermove=e=>{if(main.hasPointerCapture(e.pointerId)){yaw-=e.movementX*.009;pitch=min(1.5,max(.02,pitch+e.movementY*.008));draw()}}
 main.onwheel=e=>{e.preventDefault();if(e.target!==renderer.domElement)return;zoom=max(.55,min(4,zoom*Math.exp(-e.deltaY*.001)));draw()}
+
+const clockFace=document.getElementById('localTime')
+let clockTimer
+function syncClock(){
+ clearTimeout(clockTimer)
+ const now=new Date()
+ const h=now.getHours(),m=now.getMinutes()
+ clockFace.textContent=clockFace.dateTime=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')
+ const changed=minutes!==h*60+m
+ minutes=h*60+m
+ if(!document.hidden)clockTimer=setTimeout(refreshClock,60000-now.getSeconds()*1000-now.getMilliseconds())
+ return changed
+}
+function refreshClock(){
+ if(syncClock())draw()
+}
+document.addEventListener('visibilitychange',refreshClock)
+window.addEventListener('pageshow',refreshClock)
+syncClock()
 applySeed(seed)
 </script></html>
