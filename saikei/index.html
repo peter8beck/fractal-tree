@@ -6,13 +6,14 @@ main{height:100dvh;position:relative;overflow:hidden;outline:none}
 button{cursor:pointer;border:0;color:inherit}
 canvas{display:block;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
+body #switch-clock{background:#161616;border-radius:50%}
 #next:active{transform:scale(.96)}
-#seedWidget{--green:#078d52;position:absolute;top:16px;right:16px;z-index:2;display:flex;align-items:center;color:white;font:12px system-ui; font-variant-numeric:tabular-nums}
+#seedWidget{--plate:#161616;position:absolute;top:16px;right:16px;z-index:2;display:flex;align-items:center;color:white;font:12px system-ui; font-variant-numeric:tabular-nums}
 
-#localTime{display:grid;place-items:center;width:148px;height:36px;background:var(--green);border-radius:999px;font-size:16px;font-weight:600}
+#localTime{display:grid;place-items:center;width:148px;height:36px;background:var(--plate);border-radius:999px;font-size:16px;font-weight:600}
 #next:focus-visible{outline:2px solid white;outline-offset:2px}
-#next{display:grid;place-items:center;background:var(--green);width:36px;height:36px;flex:none;padding:0;border-radius:50%}
-#next:hover{background:#087747;filter:none}
+#next{display:grid;place-items:center;background:var(--plate);width:36px;height:36px;flex:none;padding:0;border-radius:50%}
+#next:hover,body #switch-clock:hover{background:#242424;filter:none}
 </style>
 <script src="/menu.js?v=746d137" defer></script>
 <main><div id="seedWidget"><time id="localTime" title="Местное время"></time><button id="next" type="button" aria-label="Случайный сид" title="Случайный сид"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 14 4 4-4 4M2 7h3c6 0 8 11 14 11h3M18 2l4 4-4 4M2 17h3c6 0 8-11 14-11h3"/></svg></button></div></main>
@@ -377,10 +378,40 @@ function erode(pos,idx,cx,cz,r){
 const waterGeo=new T.BufferGeometry()
 const water=new T.Mesh(waterGeo,new T.MeshStandardMaterial({color:0x51bdce,roughness:.36}))
 water.receiveShadow=true
+const rippleTime={value:0}
+let rippleTimer=0
+function scheduleRipples(active){
+ clearInterval(rippleTimer)
+ if(!active)return
+ rippleTimer=setInterval(()=>{
+  if(document.hidden)return
+  rippleTime.value=performance.now()*.001
+  renderer.shadowMap.autoUpdate=false
+  try{draw()}finally{renderer.shadowMap.autoUpdate=true}
+ },1000/16)
+}
+// Measure each connected lake separately, before adding the vertical walls.
+function openWater(depths,N){
+ const stride=N+1,seen=new Uint8Array(depths.length),mask=new Float32Array(depths.length)
+ for(let i=0;i<depths.length;i++){
+  if(seen[i]||depths[i]<=0)continue
+  const cells=[i]
+  seen[i]=1
+  for(let j=0;j<cells.length;j++){
+   const k=cells[j],x=k%stride
+   for(const n of [k-stride,k+stride,x?k-1:-1,x<N?k+1:-1]){
+    if(depths[n]>0&&!seen[n]){seen[n]=1;cells.push(n)}
+   }
+  }
+  if(cells.length>=.07*depths.length)for(const k of cells)mask[k]=1
+ }
+ return mask
+}
 water.material.onBeforeCompile=sh=>{
- sh.vertexShader='attribute float bed; varying float depthTint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndepthTint=bed;')
+ sh.uniforms.rippleTime=rippleTime
+ sh.vertexShader='attribute float bed, ripple; varying vec3 pool; varying float depthTint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndepthTint=bed;pool=vec3(position.xz,ripple);')
  sh.uniforms.coastActive=coastActive
- sh.fragmentShader='uniform bool coastActive; varying float depthTint;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
+ sh.fragmentShader='uniform bool coastActive; uniform float rippleTime; varying vec3 pool; varying float depthTint;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
  vec3 tint=mix(vec3(.22,.79,.69),vec3(.012,.104,.235),smoothstep(.0,.21,depthTint));
  if(coastActive){
   float d=max(0.,depthTint);
@@ -388,7 +419,19 @@ water.material.onBeforeCompile=sh=>{
   tint=mix(tint,vec3(.073,.49,.72),smoothstep(.028,.145,d));
   tint=mix(tint,vec3(.009,.083,.235),smoothstep(.105,.32,d));
  }
- outgoingLight=tint*(.55+.74*outgoingLight.g);
+ float rippleMask=pool.z*smoothstep(.012,.09,depthTint);
+ float shimmer=0.;
+ if(rippleMask>0.){
+  vec2 st=pool.xy;
+  float t=rippleTime;
+  st+=.045*sin(st.yx*vec2(7.3,5.1)+vec2(.32,-.27)*t)+.018*cos(st*13.+.41*t);
+  float swell=sin(dot(st,vec2(4.,7.))+.48*t);
+  float a=sin(dot(st,vec2(10.,29.))+.87*t+1.6*swell);
+  float b=sin(dot(st,vec2(-15.,21.))-.64*t+.9*sin(st.x*6.+.38*t));
+  float c=sin(dot(st,vec2(7.,47.))+1.23*t+.8*b);
+  shimmer=rippleMask*(.032*(a+b)+.016*c+.16*smoothstep(1.45,2.95,a+b+c));
+ }
+ outgoingLight=(tint*(1.+shimmer)+vec3(.09,.15,.17)*max(0.,shimmer))*(.55+.74*outgoingLight.g);
  #include <opaque_fragment>`)
  tintLight(sh)
 }
@@ -422,8 +465,8 @@ function daylight(){
  rimPower.value=power*moonlightAmount*.83
  sky.color.setRGB(.59,.76,1).lerp(new T.Color(.99,.60,.56),warm).lerp(new T.Color(.30,.43,.87),night)
  sky.groundColor.setRGB(.35,.28,.26).lerp(new T.Color(.09,.12,.27),night)
- sky.intensity=.27*night+day*(.55+.34*bright)
- shadeTint.value.setRGB(.63,.79,1.19).lerp(new T.Color(.83,.62,.74),warm).lerp(new T.Color(.061,.11,.26),night)
+ sky.intensity=.055*night+day*(.55+.34*bright)
+ shadeTint.value.setRGB(.63,.79,1.19).lerp(new T.Color(.83,.62,.74),warm).lerp(new T.Color(.013,.026,.072),night)
  beamTint.value.setRGB(1.08,1.01,.89).lerp(new T.Color(1.48,.68,.31),warm).lerp(new T.Color(.43,.65,.97),night)
  sun.intensity*=power
  sky.intensity*=1+.32*cloud
@@ -1003,6 +1046,7 @@ function generate(){
    if(max(depths[a],depths[b],depths[a+1],depths[b+1])<=0)continue
    tris.push(a,b,a+1,b,b+1,a+1)
   }
+  const mask=lakeMode?openWater(depths,N):null
   // Close every wet edge, following the rounded corners of the soil.
   function waterSide(a,b){
    if(max(depths[a],depths[b])<=0)return
@@ -1019,10 +1063,14 @@ function generate(){
   }
   const wg=new T.BufferGeometry()
   wg.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+  const ripples=new Float32Array(depths.length)
+  if(mask)ripples.set(mask)
+  wg.setAttribute('ripple',new T.BufferAttribute(ripples,1))
+  scheduleRipples(ripples.includes(1))
   wg.setAttribute('bed',new T.Float32BufferAttribute(depths,1))
   wg.setIndex(tris);wg.computeVertexNormals()
   water.geometry.dispose();water.geometry=wg
- }
+ }else scheduleRipples(false)
  for(let i=0;i<Math.round(p.debris*1.7);i++){
   let z=rand()*5.4-2.7,side=rand()<.5?-1:1
   const channel=mode===2&&!lake&&!beach?channels(z)[Math.floor(i/2)%count]:null
