@@ -84,6 +84,15 @@ const moon=sun.clone()
 moon.color.setRGB(.48,.71,1)
 moon.intensity=0
 scene.add(sun,moon,sky)
+const moonView={value:new T.Vector3()},rimPower={value:0}
+function lunarRim(sh){
+ Object.assign(sh.uniforms,{moonView,rimPower})
+ sh.fragmentShader='uniform vec3 moonView; uniform float rimPower;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
+ float grazing=pow(1.-clamp(normal.z,0.,1.),3.);
+ float facingMoon=smoothstep(.0,.76,dot(normal,moonView));
+ outgoingLight+=rimPower*grazing*facingMoon*vec3(.21,.48,.93);
+ #include <opaque_fragment>`)
+}
 const shadeTint={value:new T.Color()},beamTint={value:new T.Color()}
 function tintLight(sh){
  Object.assign(sh.uniforms,{shadeTint,beamTint})
@@ -91,6 +100,7 @@ function tintLight(sh){
  float exposureSun=smoothstep(.0,.48,reflectedLight.directDiffuse.r);
  outgoingLight*=mix(shadeTint,beamTint,exposureSun);
  #include <opaque_fragment>`)
+ lunarRim(sh)
 }
 
 const style={value:1},textureAmount={value:.90},line={value:.7}
@@ -142,18 +152,58 @@ granite.onBeforeCompile=shader=>{
 }
 const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),type:T.HalfFloatType})
 const screen=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,2)
-const fx=new T.ShaderMaterial({uniforms:{img:{value:target.texture},dep:{value:target.depthTexture},styleID:style,line,widthPx:{value:new T.Vector2()},scale:{value:1}},
+const fx=new T.ShaderMaterial({uniforms:{bodyDepth:{value:new T.Vector3()},sunDisk:{value:new T.Vector4()},sunWarm:{value:0},moonDisk:{value:new T.Vector4()},img:{value:target.texture},dep:{value:target.depthTexture},styleID:style,line,widthPx:{value:new T.Vector2()},scale:{value:1}},
 vertexShader:'varying vec2 uv0;void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}',
 fragmentShader:`
 varying vec2 uv0;
 uniform sampler2D img,dep;
 uniform float styleID,line,scale;
 uniform vec2 widthPx;
+uniform vec4 moonDisk,sunDisk;
+uniform vec3 bodyDepth;
+uniform float sunWarm;
+float lunarNoise(vec2 p){
+ vec2 i=floor(p),f=fract(p);
+ f=f*f*(3.-2.*f);
+ vec4 h=fract(sin(dot(i,vec2(41.3,289.1))+vec4(0.,41.3,289.1,330.4))*4375.54);
+ return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+}
+// Premultiplied display colours for the transparent sky. The halo has its own alpha.
+vec4 celestial(vec4 disk,bool solar,float sceneDepth){
+ if(disk.w<=0.)return vec4(0.);
+ vec2 p=(uv0-disk.xy)*widthPx/disk.z;
+ float r=length(p);
+ if(r>9.)return vec4(0.);
+ float front=(solar?bodyDepth.x:bodyDepth.y)-bodyDepth.z*sqrt(max(0.,1.-r*r));
+ if(front>=sceneDepth)return vec4(0.);
+ float d=max(0.,r-1.);
+ float halo=(.45*exp(-3.*d)+.23*exp(-.63*d))*(1.-smoothstep(6.,9.,r));
+ vec3 glow=solar?mix(vec3(1.,.76,.38),vec3(1.,.38,.095),sunWarm):vec3(.47,.69,1.);
+ float aa=1./disk.z;
+ float face=1.-smoothstep(1.-aa,1.+aa,r);
+ vec3 core=vec3(0.);
+ if(face>0.){
+  float nz=sqrt(max(0.,1.-r*r));
+  if(solar){
+   core=mix(vec3(1.,.99,.88),vec3(1.,.67,.29),sunWarm)*(.87+.13*nz);
+  }else{
+   vec2 q=p*3.3+vec2(2.8,1.4)+nz*.47;
+   float maria=.58*lunarNoise(q)+.27*lunarNoise(q*2.5)+.15*lunarNoise(q*8.);
+   core=vec3(.94,.97,1.)*(.97-.19*smoothstep(.48,.7,maria)+.055*nz-.06*p.x+.04*p.y);
+  }
+ }
+ return disk.w*mix(vec4(glow*halo,halo),vec4(core,1.),face);
+}
 void main(){
  vec2 uv=uv0;
  float z=texture2D(dep,uv).x;
  float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
- if(z>=.999){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+ vec4 solar=celestial(sunDisk,true,z),lunar=celestial(moonDisk,false,z);
+ vec4 bodies=solar+lunar*(1.-solar.a);
+ if(z>=.999){
+  gl_FragColor=bodies;
+  return;
+ }
  vec3 col;
  {
   col=texture2D(img,uv).rgb;
@@ -172,16 +222,21 @@ void main(){
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
  gl_FragColor.rgb+=grain*.039;
+ gl_FragColor.rgb=bodies.rgb+gl_FragColor.rgb*(1.-bodies.a);
 }`})
 screen.add(new T.Mesh(new T.PlaneGeometry(2,2),fx))
 const mountain=new T.Mesh(new T.BufferGeometry(),granite)
 mountain.castShadow=mountain.receiveShadow=true
-scene.add(mountain)
+
 const cornerRadius=.54, cornerStart=2.97-cornerRadius
+const coastActive={value:false}
 const earth=granite.clone()
 earth.customProgramCacheKey=()=> 'slopes'
 earth.onBeforeCompile=sh=>{
  granite.onBeforeCompile(sh)
+ sh.uniforms.coastActive=coastActive
+ sh.vertexShader='attribute float beachDist; varying float beachD;\n'+sh.vertexShader.replace('localP=position;','localP=position; beachD=beachDist;')
+ sh.fragmentShader='uniform bool coastActive; varying float beachD;\n'+sh.fragmentShader
  sh.fragmentShader=sh.fragmentShader.replace('outgoingLight=col;',`
  float grass=smoothstep(.33,.81,up+.28*(wash-.5)+.18*(strokes-.5)+.12*(mineral-.5))*smoothstep(-1.22,-1.075,q.y);
  float pasture=clamp(.58*wash+.30*fleck+.12*mineral,0.,1.);
@@ -190,6 +245,14 @@ earth.onBeforeCompile=sh=>{
  field*=.45+.68*l+.11*up;
  float turf=.29*(mineral-.5)+.26*(dust-.5)+.12*chips;
  col=mix(col,field*(1.+brush*(.53*mottling+turf)),grass);
+ if(coastActive){
+  float inland=beachD+.13*(fleck-.5)+.065*(mineral-.5)+.16*(wash-.5);
+  float sand=(1.-smoothstep(.29,.67,inland))*smoothstep(.28,.8,up);
+  float dry=smoothstep(.025,.19,beachD+.028*(fleck-.5));
+  vec3 beachColor=mix(vec3(.49,.34,.18),vec3(.89,.715,.415),dry);
+  beachColor*=.55+.54*l+brush*(.19*(dust-.5)+.14*(mineral-.5)+.12*(wash-.5));
+  col=mix(col,beachColor,sand);
+ }
  if(length(max(abs(q.xz)-vec2(${cornerStart.toFixed(5)}),vec2(0.)))>${(cornerRadius-.0006).toFixed(5)}){
   float soil=smoothstep(-1.30,-.77,q.y+.025*(wash-.5));
   col=mix(vec3(.12,.061,.041),vec3(.40,.235,.13),soil)*(.64+.36*l+brush*mottling*.45);
@@ -316,35 +379,47 @@ const water=new T.Mesh(waterGeo,new T.MeshStandardMaterial({color:0x51bdce,rough
 water.receiveShadow=true
 water.material.onBeforeCompile=sh=>{
  sh.vertexShader='attribute float bed; varying float depthTint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ndepthTint=bed;')
- sh.fragmentShader='varying float depthTint;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
+ sh.uniforms.coastActive=coastActive
+ sh.fragmentShader='uniform bool coastActive; varying float depthTint;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',`
  vec3 tint=mix(vec3(.22,.79,.69),vec3(.012,.104,.235),smoothstep(.0,.21,depthTint));
+ if(coastActive){
+  float d=max(0.,depthTint);
+  tint=mix(vec3(.56,.43,.25),vec3(.42,.73,.66),smoothstep(.0,.048,d));
+  tint=mix(tint,vec3(.073,.49,.72),smoothstep(.028,.145,d));
+  tint=mix(tint,vec3(.009,.083,.235),smoothstep(.105,.32,d));
+ }
  outgoingLight=tint*(.55+.74*outgoingLight.g);
  #include <opaque_fragment>`)
  tintLight(sh)
 }
-scene.add(land,water)
+
 let mode=2,lakeMode=true,waterY=-1.23
-let seed=1743,yaw=.48,pitch=.75,zoom=1
-const defaults={cave:0,trees:76,shrubs:69,sizeTree:155,patches:64,pine:62,dip:65,scatter:9,strike:62,density:51,steps:68,level:52,basin:56,shore:44,steep:78,branch:46,breadth:42,contrast:34,frequency:48,meander:62,depth:67,peak:100,mass:100,debris:65,valley:60,height:100,split:55,wear:38,intensity:75,softness:32,brush:90,outline:70},p={...defaults}
+let seed=1743
+const yaw=-Math.PI/4,pitch=Math.PI/6
+const defaults={sea:55,cave:0,trees:76,shrubs:69,sizeTree:155,patches:64,pine:62,dip:65,scatter:9,strike:62,density:51,steps:68,level:52,basin:56,shore:44,steep:78,branch:46,breadth:42,contrast:34,frequency:48,meander:62,depth:67,peak:100,mass:100,debris:65,valley:60,height:100,split:55,wear:38,intensity:75,softness:32,brush:90,outline:70},p={...defaults}
 let minutes=720
 function daylight(){
- const wave=sin((minutes-360)*PI/720)
- const altitude=8+41*max(0,wave)
- sun.position.setFromSphericalCoords(12,(90-altitude)*PI/180,(minutes/4-236)*PI/180)
+ const arc=(minutes-360)*PI/720,wave=sin(arc)
  const power=p.intensity/75,cloud=max(0,1-power)
  moon.shadow.radius=sun.shadow.radius=.55+15*(p.softness/100)**2
- const day=T.MathUtils.smoothstep(wave,-.23,.11)
- const bright=day*T.MathUtils.smoothstep(altitude,8,49)
- const warm=day*(1-bright)
- const night=1-day
- sun.color.setRGB(1,.91,.73).lerp(new T.Color(1,.38,.125),warm)
- sun.intensity=day*(1.45+1.2*bright)
- sun.visible=day>0
- // The moon rises opposite the setting sun and crosses the sky at midnight.
- const elevation=max(0,-wave)
- moon.position.setFromSphericalCoords(12,(83-45*elevation)*PI/180,(minutes/4-56)*PI/180)
- moon.intensity=power*night*(.68+1.36*Math.sqrt(elevation))
- moon.visible=night>0
+ const day=T.MathUtils.smoothstep(wave,-.23,.16),night=1-day
+ const bright=T.MathUtils.smoothstep(wave,0,.8),warm=day*(1-bright)
+ // Two world-space arcs. Each disk uses the very same vector as its shadow camera.
+ function orbit(light,phase,peak,disk){
+  const rise=max(0,sin(phase))
+  const az=.48+PI+1.15*cos(phase)+landscape.rotation.y
+  light.position.setFromSphericalCoords(12,PI/2-(6+peak*rise)*PI/180,az)
+  disk.w=T.MathUtils.smoothstep(sin(phase),-.155,.075)
+  light.visible=disk.w>0
+  return disk.w
+ }
+ const daylightAmount=orbit(sun,arc,49,fx.uniforms.sunDisk.value)
+ const moonlightAmount=orbit(moon,arc+PI,39,fx.uniforms.moonDisk.value)
+ fx.uniforms.sunWarm.value=1-bright
+ sun.color.setRGB(1,.91,.73).lerp(new T.Color(1,.38,.125),1-bright)
+ sun.intensity=daylightAmount*(1.45+1.2*bright)
+ moon.intensity=power*moonlightAmount*(1.25+2.05*Math.sqrt(max(0,-wave)))
+ rimPower.value=power*moonlightAmount*.83
  sky.color.setRGB(.59,.76,1).lerp(new T.Color(.99,.60,.56),warm).lerp(new T.Color(.30,.43,.87),night)
  sky.groundColor.setRGB(.35,.28,.26).lerp(new T.Color(.09,.12,.27),night)
  sky.intensity=.27*night+day*(.55+.34*bright)
@@ -358,7 +433,7 @@ function daylight(){
 }
 function draw(){
  daylight()
- const w=main.clientWidth,h=main.clientHeight,s=Math.max(4.16+max(0,-mountain.position.y)*.85,4.85*h/w)/zoom
+ const w=main.clientWidth,h=main.clientHeight,s=Math.max(4.16+max(0,-mountain.position.y)*.85,4.85*h/w)
  Object.assign(camera,{left:-s*w/h,right:s*w/h,top:s,bottom:-s})
  camera.updateProjectionMatrix()
  camera.position.setFromSphericalCoords(14,Math.PI/2-pitch,yaw)
@@ -367,6 +442,22 @@ function draw(){
  camera.updateMatrixWorld()
  const size=renderer.getDrawingBufferSize(fx.uniforms.widthPx.value)
  target.setSize(size.x,size.y)
+ // Orthographic projection onto a distant sky, independent of terrain zoom.
+ const skyScale=min(size.y/8.32,size.x/9.7)
+ function projectLight(light,disk){
+  const v=new T.Vector3().copy(light.position).transformDirection(camera.matrixWorldInverse)
+  disk.x=.5+v.x*3.65*skyScale/size.x
+  disk.y=.5+v.y*3.45*skyScale/size.y
+  disk.z=.408*skyScale
+  // Orthographic depth is linear, including the curved front of the disk.
+  const depth=fx.uniforms.bodyDepth.value
+  const unit=skyScale*2*s/size.y/(camera.far-camera.near)
+  depth[light===sun?'x':'y']=(camera.position.length()-camera.near)/(camera.far-camera.near)-v.z*3.65*unit
+  depth.z=.408*unit
+  if(light===moon)moonView.value.copy(v)
+ }
+ projectLight(sun,fx.uniforms.sunDisk.value)
+ projectLight(moon,fx.uniforms.moonDisk.value)
  fx.uniforms.scale.value=renderer.getPixelRatio()
  renderer.setRenderTarget(target);renderer.render(scene,camera)
  renderer.setRenderTarget(null);renderer.render(screen,ortho)
@@ -374,9 +465,12 @@ function draw(){
 new ResizeObserver(()=>{renderer.setSize(main.clientWidth,main.clientHeight);draw()}).observe(main)
 const {sin,cos,abs,pow,max,min,PI}=Math
 const grove=new T.Group()
-scene.add(grove)
+const landscape=new T.Group()
+landscape.add(mountain,land,water,grove)
+scene.add(landscape)
 const foliage=new T.MeshStandardMaterial({roughness:1,vertexColors:true})
 const timber=new T.MeshStandardMaterial({color:0x594236,roughness:1})
+foliage.onBeforeCompile=timber.onBeforeCompile=lunarRim
 function leafGeometry(){
  const g=new T.IcosahedronGeometry(1,1),v=g.attributes.position,colors=[]
  for(let i=0;i<v.count;i++){
@@ -430,7 +524,7 @@ function rockCover(pos,indices,N){
 }
 let plant
 const vegetationKeys=['trees','shrubs','sizeTree','patches','pine']
-function scatterPlants(points,N,noise,mask){
+function scatterPlants(points,N,noise,mask,beachDistances){
  const sites=[]
  for(let j=5;j<N-4;j+=2)for(let i=5;i<N-4;i+=2){
   let state=(seed^Math.imul(i,73856093)^Math.imul(j,19349663))>>>0
@@ -445,18 +539,18 @@ function scatterPlants(points,N,noise,mask){
   for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
    if(mask[(b+dz)*(N+1)+a+dx]>points[k+1+3*(dz*(N+3)+dx)]-.01)blocked=true
   }
-  if(!blocked)sites.push({x,y,z,slope,rank:random(),kind:random(),sz:random(),angle:random()*6.28,tone:random()})
+  if(!blocked)sites.push({x,y,z,slope,inland:beachDistances[k/3],rank:random(),kind:random(),sz:random(),angle:random()*6.28,tone:random()})
  }
  sites.sort((a,b)=>a.rank-b.rank)
  return ()=>{
   leaves.count=trunks.count=0
   grove.position.copy(mountain.position)
   const used=[],scale=p.sizeTree/100,freq=2.55-.022*p.patches
-  for(const {x,y,z,slope,rank,kind,sz,angle,tone} of sites){
+  for(const {x,y,z,slope,inland,rank,kind,sz,angle,tone} of sites){
    const field=.72*noise(x*freq+42,z*freq+13)+.28*noise(x*freq*2.7,z*freq*2.7)
-   const tree=slope<1.24&&rank<(.56*p.trees/100)*smoothBand(field+.006*p.trees-.22)&&p.trees>0
+   const tree=slope<1.24&&rank<T.MathUtils.smoothstep(inland,.58,1.14)*(.56*p.trees/100)*smoothBand(field+.006*p.trees-.22)&&p.trees>0
    const shrubsField=.65*field+.35*noise(x*3.5+7,z*3.5)
-   if(!tree&&!(p.shrubs>0&&rank<.53*p.shrubs/100*smoothBand(shrubsField+.005*p.shrubs-.09)))continue
+   if(!tree&&!(p.shrubs>0&&rank<T.MathUtils.smoothstep(inland,.42,.81)*.53*p.shrubs/100*smoothBand(shrubsField+.005*p.shrubs-.09)))continue
    const evergreen=tree&&kind<p.pine/100
    const h=(tree?(.235+.29*sz)*(evergreen?1:.79):.065+.099*sz)*scale
    const radius=h*(evergreen?.195:tree?.29:.57)
@@ -590,8 +684,10 @@ function generate(){
    }
   }
  }
- const lake=mode===2&&lakeMode
- waterY=lake?-1.39+p.level*.0057:-1.23
+ const beach=mode===2&&lakeMode==="coast"
+ coastActive.value=beach
+ const lake=mode===2&&lakeMode===true
+ waterY=beach?-1.075:lake?-1.39+p.level*.0057:-1.23
  const phase=rand()*6, bend=rand()*5
  const stream=z=>p.meander/62*(.58*sin(z*1.48+phase)+.21*sin(z*2.6+bend))
  // Normalize this seed's noise along the valley so the contrast control has a predictable range.
@@ -662,9 +758,27 @@ function generate(){
  // A single off-centre mass carries the silhouette. Its location is independent of soil height.
  const lead=cos(phase)>0?1:-1
  const hillX=lead*(.58+.28*sin(bend)),hillZ=.62*cos(bend)
+ // A continuous shoreline spans the tile. Subtract its mean to control the wet area.
+ const coastShape=x=>.19*x*sin(bend)+(.22+rough)*(.55*sin(x*1.45+phase)+.26*sin(x*2.75+bend)+.34*noise(1.57*x,8)+.13*noise(4*x,12))
+ let mean=0
+ if(beach)for(let i=0;i<=168;i++)mean+=coastShape(5.94*(i/168-.5))/169
+ const shoreline=x=>5.94*(.5-p.sea/100)+coastShape(x)-mean
+ // Share one irregular beach boundary between the material and the planting mask.
+ const beachDistance=(x,z)=>(shoreline(x)-z)/(1+.34*noise(x*1.5,z*.9)+.15*noise(x*3,z*2))
  const surface=(x,z)=>{
   if(lake)return lakeFloor(x,z)
   let hills=.55+.38*noise(x*.74+11,z*.74)+.14*noise(1.4*x,z*1.4)+.035*noise(4*x,z*4)
+  if(beach){
+   const d=shoreline(x)-z
+   if(d<0){
+    const shelf=noise(x*1.32+phase,z*1.16)+.38*noise(3*x+11,z*2.45)+.12*noise(x*6,z*5)
+    const shoal=smooth(-d/max(.9,1.93+.77*shelf))
+    const relief=1+.15*noise(x*1.64,z*1.79)+.055*noise(x*4.3,z*4.3)
+    return waterY-(.045+.0033*p.depth)*shoal*relief-.012*smooth(-d/.22)
+   }
+   const margin=2.97-max(abs(x),abs(z))
+   return waterY+.076*smooth(d/.62)+smooth((d-.32)/1.22)*smooth(margin/.76)*hills*p.height*.016
+  }
   if(mode===1){
    const a=(x-hillX)*.87+(z-hillZ)*.49,b=(z-hillZ)*.87-(x-hillX)*.49
    hills=.49*hills+.91*Math.exp(-.48*a*a-.9*b*b)
@@ -677,7 +791,7 @@ function generate(){
   const rise=mode===2?smooth(d/(1.58-p.valley*.012)):1
   return -1.23+bank+rise*(.045+edge*hills*p.height*.01*(mode===1?1.45:mode===2?.7+p.valley*.014:.85))
  }
- const points=[],faces=[],N=168
+ const points=[],faces=[],beachDistances=[],N=168
  for(let j=-1;j<=N+1;j++){
   const rowZ=5.94*(max(0,min(j,N))/N-.5)
   const dx=2.97
@@ -692,6 +806,7 @@ function generate(){
    }
    const top=surface(x,z)
    const rim=i<0||j<0||i>N||j>N
+   beachDistances.push(beach?beachDistance(x,z):2)
    points.push(x,rim?floorY:top,z)
    if(i<=N&&j<=N){const a=(j+1)*(N+3)+i+1,b=a+N+3;faces.push(a,b,a+1,b,b+1,a+1)}
   }
@@ -754,7 +869,7 @@ function generate(){
  function cliff(x,z,r,h){
   if(form===1&&hasStrata)return
   r*=p.mass*.01;h*=p.peak*.01
-  if(mode===2&&!lake){
+  if(mode===2&&!lake&&!beach){
    const side=Math.sign(x)
    x=side*min(2.46,max(abs(x),max(...channels(z).map(c=>side*c.x+c.w))+r*1.15))
    r=min(r,(2.92-abs(x))*.78,max(0,bankDistance(x,z).d*.65))
@@ -845,6 +960,10 @@ function generate(){
    const x=lead*(u*cos(turn)-v*sin(turn)),z=u*sin(turn)+v*cos(turn)
    cliff(x+rand()*.24-.12,z+rand()*.24-.12,r,h*(.96+.08*rand()))
   }
+ }else if(beach){
+  const x=lead*(.82+.52*rand())
+  cliff(x,max(-1.85,min(.6,shoreline(x)-.93)),.78,2.62)
+  cliff(-x,max(-2.22,min(1.55,shoreline(-x)-.32)),.35,1.12)
  }else if(lake){
   for(const primary of [true,false]){
    const x=(primary?lead:-lead)*(.86+.47*rand()),z=-1.46+1.85*rand()
@@ -868,6 +987,7 @@ function generate(){
  waterY=thin(physicalWater)
  for(let k=1;k<points.length;k+=3)points[k]=thin(points[k])
  let grid=new T.BufferGeometry()
+ grid.setAttribute('beachDist',new T.Float32BufferAttribute(beachDistances,1))
  grid.setAttribute('position',new T.Float32BufferAttribute(points,3));grid.setIndex(faces);grid.computeVertexNormals();grid.computeBoundingBox()
  land.geometry.dispose();land.geometry=grid;water.visible=mode===2
  if(mode===2){
@@ -883,15 +1003,19 @@ function generate(){
    if(max(depths[a],depths[b],depths[a+1],depths[b+1])<=0)continue
    tris.push(a,b,a+1,b,b+1,a+1)
   }
-  for(const end of [0,N])for(let i=0;i<N;i++){
-   const a=end*(N+1)+i
-   if(max(depths[a],depths[a+1])<=0)continue
-   const b=depths.length
-   for(const k of [a,a+1])for(const y of [0,-max(0,depths[k])/3]){
-    verts.push(verts[k*3],y,verts[k*3+2]*.9999);depths.push(depths[k])
+  // Close every wet edge, following the rounded corners of the soil.
+  function waterSide(a,b){
+   if(max(depths[a],depths[b])<=0)return
+   const start=depths.length
+   for(const k of [a,b])for(const y of [0,-max(0,depths[k])/3]){
+    verts.push(verts[k*3],y,verts[k*3+2]);depths.push(depths[k])
    }
-   if(end)tris.push(b,b+1,b+2,b+2,b+1,b+3)
-   else tris.push(b,b+2,b+1,b+2,b+3,b+1)
+   tris.push(start,start+1,start+2,start+2,start+1,start+3)
+  }
+  for(let i=0;i<N;i++){
+   const row=N*(N+1),side=i*(N+1)
+   waterSide(i+1,i);waterSide(row+i,row+i+1)
+   waterSide(side,side+N+1);waterSide(side+2*N+1,side+N)
   }
   const wg=new T.BufferGeometry()
   wg.setAttribute('position',new T.Float32BufferAttribute(verts,3))
@@ -901,9 +1025,10 @@ function generate(){
  }
  for(let i=0;i<Math.round(p.debris*1.7);i++){
   let z=rand()*5.4-2.7,side=rand()<.5?-1:1
-  const channel=mode===2&&!lake?channels(z)[Math.floor(i/2)%count]:null
+  const channel=mode===2&&!lake&&!beach?channels(z)[Math.floor(i/2)%count]:null
   let x=channel&&i%3!==2?channel.x+side*(max(0,channel.w)+rand()*.31):rand()*5.4-2.7
   let r=.038+rand()**3*.145
+  if(beach&&z>shoreline(x)+.27)continue
   if(abs(x)>2.7||channel&&bankDistance(x,z).d<0)continue
   rock(x,z,r,surface(x,z)+1.65+r*(.38+rand()),15,12)
  }
@@ -914,7 +1039,7 @@ function generate(){
  g.setIndex(indices);g.computeVertexNormals();g.computeBoundingBox()
  mountain.position.set(0,.91-max(g.boundingBox.max.y,grid.boundingBox.max.y)*.39,0)
  mountain.geometry.dispose();mountain.geometry=g
- plant=scatterPlants(points,N,noise,rockCover(pos,indices,N));plant()
+ plant=scatterPlants(points,N,noise,rockCover(pos,indices,N),beachDistances);plant()
 
  draw()
 }
@@ -939,7 +1064,9 @@ function landscapePreset(id){
   density:range(17,85),steps:range(15,95),dip:range(-82,82),strike:range(-180,179),
   scatter:range(2,20),split:range(16,92),wear:range(15,85),debris:range(15,86),
   trees:range(31,91),shrubs:range(26,91),patches:range(15,95),pine:range(5,96),cave:rand()<.14?range(48,89):0}
- return {mode,lake,form,params}
+ const coastal=mode===2&&rand()<.30
+ if(coastal)params.sea=range(50,64)
+ return {mode,lake:coastal?'coast':lake,form,params}
 }
 
 let rockForm
@@ -959,20 +1086,29 @@ next.onclick=()=>{
 }
 main.tabIndex=0
 main.setAttribute('aria-label','Ландшафт. Поворот стрелками')
+let dragId=null,lastX=0
 main.onkeydown=e=>{
- if(e.target!==main)return
- const step=PI/4
- if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
+ if(e.target!==main||!['ArrowLeft','ArrowRight'].includes(e.key))return
  e.preventDefault()
- if(e.key==='ArrowLeft')yaw-=step
- if(e.key==='ArrowRight')yaw+=step
- if(e.key==='ArrowUp')pitch=min(1.5,pitch+.35)
- if(e.key==='ArrowDown')pitch=max(.02,pitch-.35)
+ landscape.rotation.y+=(e.key==='ArrowLeft'?1:-1)*PI/4
  draw()
 }
-main.onpointerdown=e=>{if(e.target===renderer.domElement)main.setPointerCapture(e.pointerId)}
-main.onpointermove=e=>{if(main.hasPointerCapture(e.pointerId)){yaw-=e.movementX*.009;pitch=min(1.5,max(.02,pitch+e.movementY*.008));draw()}}
-main.onwheel=e=>{e.preventDefault();if(e.target!==renderer.domElement)return;zoom=max(.55,min(4,zoom*Math.exp(-e.deltaY*.001)));draw()}
+main.onpointerdown=e=>{
+ if(e.target!==renderer.domElement||dragId!==null||e.button!==0)return
+ main.setPointerCapture(e.pointerId)
+ dragId=e.pointerId
+ lastX=e.clientX
+}
+main.onpointermove=e=>{
+ if(e.pointerId!==dragId)return
+ landscape.rotation.y+=(e.clientX-lastX)*.009
+ lastX=e.clientX
+ draw()
+}
+main.onpointerup=main.onpointercancel=main.onlostpointercapture=e=>{
+ if(e.pointerId!==dragId)return
+ dragId=null
+}
 
 const clockFace=document.getElementById('localTime')
 let clockTimer
