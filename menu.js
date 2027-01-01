@@ -3,6 +3,7 @@
     { name: 'Biom', url: '/' },
     { name: 'Particles', url: '/sculpture/' },
     { name: 'Elastic', url: '/elastic/', light: true },
+    { name: 'Saikei', url: '/saikei/' },
   ];
 
   const preview = document.currentScript.dataset.preview;
@@ -28,14 +29,14 @@
   const button = document.createElement('button');
   button.id = 'switch-clock';
   button.type = 'button';
-  button.setAttribute('aria-label', 'Выбрать часы');
+  button.setAttribute('aria-label', 'Выбрать проект');
   button.setAttribute('popovertarget', 'clock-options');
   button.innerHTML = '<i></i><i></i><i></i>';
 
   const nav = document.createElement('nav');
   nav.id = 'clock-options';
   nav.setAttribute('popover', 'auto');
-  nav.setAttribute('aria-label', 'Часы');
+  nav.setAttribute('aria-label', 'Проекты');
   for (const item of menu) {
     const link = document.createElement('a');
     link.textContent = item.name;
