@@ -4,6 +4,7 @@
     { name: 'Particles', url: '/sculpture/' },
     { name: 'Elastic', url: '/elastic/', light: true },
     { name: 'Saikei', url: '/saikei/' },
+    { name: 'Context', url: '/context/' },
   ];
 
   const preview = document.currentScript.dataset.preview;
