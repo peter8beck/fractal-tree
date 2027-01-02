@@ -477,7 +477,7 @@ function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}
     const {fontSize,scale,zero,baseline,positions}=clockLayout(center,time);
     screenCtx.save();
     screenCtx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
-    screenCtx.fillStyle='#ffffff';
+    screenCtx.fillStyle='#161616';
     if (!foreground) {
       const bounds=clockGlyphs[':'].bounds;
       const colonBaseline=center.y+(bounds[1]+bounds[3])*scale/2;
