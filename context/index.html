@@ -6,6 +6,10 @@ main{width:100%;height:100vh;height:100dvh;min-height:0;padding:clamp(8px,1.25vw
 .canvas{position:relative;flex:1 1 0;min-height:0;min-width:0;width:100%;display:flex;flex-direction:column;justify-content:flex-start;padding:0;overflow:hidden}
 .phrase{display:flex;flex:0 0 auto;min-width:0;width:100%;flex-wrap:wrap;align-items:center;align-content:center;gap:.16em .12em;font-size:48px;font-weight:650;line-height:1.23;letter-spacing:-.065em;overflow-wrap:anywhere}
 .token{display:inline-block;max-width:100%;min-width:0;padding:.025em .12em .07em;border-radius:.06em;color:#101410;white-space:normal;overflow-wrap:anywhere;cursor:default}.token:focus-visible{outline:2px solid white;outline-offset:3px}
+.clock-play{display:inline-flex;flex:0 0 auto;align-items:center;gap:.12em;white-space:nowrap}
+.clock{display:block;flex:0 0 auto;height:1.325em;color:var(--text)}
+.clock svg{display:block;height:100%;width:auto;overflow:visible}
+.clock text{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:100px;font-weight:650;letter-spacing:-.04em;fill:currentColor;font-variant-numeric:tabular-nums}
 .control{font:inherit;line-height:inherit;letter-spacing:inherit;width:1.325em;height:1.325em;flex:0 0 auto;padding:0;border:0;background:#ff8b38;color:#101410;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .control::before{content:"";display:block;width:.5em;height:.58em;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%);transform:translateX(.035em)}.control.reverse::before{transform:translateX(-.035em) rotate(180deg)}.control:hover:not(:disabled){background:#ffa25f}.control:disabled{cursor:default}.reserve{visibility:hidden;pointer-events:none}
 .control:not(:disabled):not(.reserve){animation:reverse-pulse 1.25s ease-in-out infinite}
@@ -17,7 +21,7 @@ main{width:100%;height:100vh;height:100dvh;min-height:0;padding:clamp(8px,1.25vw
 main{padding-top:68px}
 </style><script src="/menu.js?v=context1" defer></script></head><body><main>
 <div id="error" class="err hidden" role="alert"></div><div id="status" class="sr-only" aria-live="polite"></div>
-<section class="canvas" id="canvas" aria-label="Холст с классификацией по языкам"><div class="phrase" id="phrase"><button id="add" class="token control" type="button" aria-label="Заполнить трендами"></button></div><div id="meta" class="meta hidden">Google Trends · <time id="created"></time></div></section>
+<section class="canvas" id="canvas" aria-label="Холст с классификацией по языкам"><div class="phrase" id="phrase"><span class="clock-play"><time id="clock" class="clock" aria-label="Current time"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><text id="clock-digits" x="0" y="0">00:00</text></svg></time><button id="add" class="token control" type="button" aria-label="Заполнить трендами"></button></span></div><div id="meta" class="meta hidden">Google Trends · <time id="created"></time></div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -87,6 +91,18 @@ function segments(str,geo){
  return Array.from(segmenter.segment(str),part=>basicSegments(part.segment)).flat();
 }
 const target=$("phrase"),plus=$("add"),meta=$("meta"),created=$("created");
+function updateClock(){
+ const now=new Date(),clock=$("clock"),digits=$("clock-digits");
+ const value=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+ clock.dateTime=value;clock.setAttribute("aria-label","Current time: "+value);
+ if(digits.textContent===value&&digits.ownerSVGElement.hasAttribute("viewBox"))return;
+ digits.textContent=value;
+ const box=digits.getBBox(),svg=digits.ownerSVGElement;
+ svg.setAttribute("viewBox",[box.x,box.y,box.width,box.height].join(" "));
+ svg.style.aspectRatio=box.width+"/"+box.height;
+}
+updateClock();setInterval(updateClock,1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)updateClock();});
 function reserveMetadata(){
  if(!meta.classList.contains("hidden"))return;
  const date=new Date();
