@@ -44,6 +44,7 @@ canvas { position: absolute; inset: 0; z-index: -1; display: block; width: 100%;
   font-variant-numeric: tabular-nums;
 }
 #plant-widgets {
+  --widget-bg: #161616;
   position: absolute;
   z-index: 2;
   top: var(--widgets-y, 34px);
@@ -62,7 +63,7 @@ canvas { position: absolute; inset: 0; z-index: -1; display: block; width: 100%;
   height: 36px;
   padding: 0 10px;
   border-radius: 999px;
-  background: var(--bg);
+  background: var(--widget-bg);
   color: #fff;
   white-space: nowrap;
   font-size: 12px;
@@ -142,7 +143,7 @@ input::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%
   height: 36px;
   padding: 0;
   border-radius: 50%;
-  background: var(--bg);
+  background: var(--widget-bg);
   color: #fff;
   display: grid;
   place-items: center;
@@ -2765,7 +2766,7 @@ main.settings-hidden .weather { top: auto; bottom: max(12px, env(safe-area-inset
   syncClockMinute();
 })();
 </script>
-<link rel="stylesheet" href="./tree-controls.css?v=489b1ebaa3">
+<link rel="stylesheet" href="./tree-controls.css?v=ad051a3860">
 <script type="module" src="./tree-controls.js?v=2bd3a3c676"></script>
 </body>
 </html>
