@@ -6,10 +6,11 @@
 <meta name="description" content="Генеративные часы с пластичной деформацией типографики.">
 <style>
 * { box-sizing:border-box }
-html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#f4f4f0 }
-#poster { position:fixed; inset:0; width:100%; height:100%; overflow:hidden; background:#f4f4f0 }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#000 }
+#poster { position:fixed; inset:0; width:100%; height:100%; overflow:hidden; background:#000 }
 #gl { display:block; width:100%; height:100% }
-.error { position:absolute; inset:0; display:none; align-items:center; justify-content:center; color:#101010; background:#f4f4f0; font:15px/1.5 system-ui,sans-serif; padding:28px; text-align:center }
+body #switch-clock.light { background:none; color:#fff; filter:drop-shadow(0 1px 3px #0009) }
+.error { position:absolute; inset:0; display:none; align-items:center; justify-content:center; color:#fff; background:#000; font:15px/1.5 system-ui,sans-serif; padding:28px; text-align:center }
 </style>
 <!-- Original Barlow font license:
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
@@ -142,12 +143,12 @@ float glyphCoverage(vec2 q,int i){
 }
 void main(){
   vec2 p=uFrameCenter+(vec2(v.x,1.-v.y)-vec2(.5))*uFrameSpan;
-  if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.)))){outColor=vec4(.956,.956,.941,1.);return;}
+  if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.)))){outColor=vec4(0.,0.,0.,1.);return;}
   vec2 q=uView==1?p:warp(p);
   if(uView==2){vec2 d=q-p;outColor=vec4(clamp(vec3(.5+d.x*1.5,.5+d.y*1.5,.5+length(d)*.65),0.,1.),1.);return;}
-  if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.)))){outColor=vec4(.956,.956,.941,1.);return;}
+  if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.)))){outColor=vec4(0.,0.,0.,1.);return;}
   float ink=0.;for(int i=0;i<9;i++){if(i>=uGlyphCount)break;float a=glyphCoverage(q,i);ink=ink+a*(1.-ink);}
-  outColor=vec4(mix(vec3(.95686275,.95686275,.94117647),vec3(.0627451),ink),1.);
+  outColor=vec4(mix(vec3(0.),vec3(1.),ink),1.);
 }`;
 function shader(type,code){let s=gl.createShader(type);gl.shaderSource(s,code);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(s));return s}
 const prog=gl.createProgram(),vs=shader(gl.VERTEX_SHADER,vertex),fs=shader(gl.FRAGMENT_SHADER,display);gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))fail(gl.getProgramInfoLog(prog));
@@ -226,7 +227,7 @@ function renderClock(timestamp){
   dirty=true;canvas.setAttribute('aria-label',clockDigits.slice(0,2)+':'+clockDigits.slice(2));
 }
 function val(id){return defaultVals[id]}
-// Auto-frame based on the actual rendered dark-pixel bounds of the warped composition.
+// Auto-frame based on the actual rendered white-pixel bounds of the warped composition.
 // The full logical deformation field stays square, independently of the preview aspect ratio.
 const FIT_RES=512;
 const fitTexture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fitTexture);
@@ -250,7 +251,7 @@ function drawScene(target,w,h,sceneView,sceneFrame){
 function drawView(){drawScene(null,canvas.width,canvas.height,view,frame);dirty=false}
 function scanInkBounds(pixels,res){
   let minX=res,minY=res,maxX=-1,maxY=-1;
-  for(let y=0;y<res;y++)for(let x=0;x<res;x++)if(pixels[(y*res+x)*4]<220){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}
+  for(let y=0;y<res;y++)for(let x=0;x<res;x++)if(pixels[(y*res+x)*4]>26){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)}
   if(maxX<minX||maxY<minY)return null;
   // WebGL reads from the bottom; world coordinates run down from the top.
   // Two extra measurement pixels protect narrow antialiasing details at the bounds.
