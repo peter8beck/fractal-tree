@@ -219,6 +219,21 @@ async function clearWords(){
  }
  setState("idle");hideMetadata();$("status").textContent="";
 }
+// Refresh every five minutes; serialize with manual fill/clear animations.
+const AUTO_REFRESH_MS=5*60*1000;
+let nextAutoRefresh=Date.now()+AUTO_REFRESH_MS,autoRefreshing=false;
+async function autoRefresh(){
+ if(document.hidden||autoRefreshing||Date.now()<nextAutoRefresh)return;
+ if(state==="filling"||state==="clearing")return;
+ autoRefreshing=true;nextAutoRefresh=Date.now()+AUTO_REFRESH_MS;
+ try{
+  if(state==="full")await clearWords();
+  regionCache.clear();
+  if(state==="idle")await fill();
+ }finally{autoRefreshing=false;}
+}
+setInterval(autoRefresh,1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)autoRefresh();});
 plus.addEventListener("click",fill);
 minus.addEventListener("click",clearWords);
 if(typeof ResizeObserver!=="undefined"){const ro=new ResizeObserver(fitViewport);ro.observe($("canvas"));}else window.addEventListener("resize",fitViewport);
