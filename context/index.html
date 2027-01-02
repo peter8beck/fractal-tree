@@ -167,7 +167,7 @@ async function getPhrase(cycle){
    return {geo,words:classifyPhrase(item.title,geo)};
   }catch{}
  }
- throw new Error("Не удалось получить тренды. Попробуй ещё раз.");
+ throw new Error("Unable to connect to Google Trends. Please try again later.");
 }
 async function fill(){
  if(state!=="idle")return;
