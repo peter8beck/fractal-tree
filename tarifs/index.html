@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тарифы — enotools</title>
+<style>
+*{box-sizing:border-box}
+:root{--lime:#ceff75;--muted:#c1c3c6;--line:#ffffffb8;--gap:20px;color-scheme:dark}
+body{margin:0;background:#070809;color:white;font:16px 'Helvetica Neue',Arial,sans-serif;min-height:100svh;display:grid;place-items:center}
+canvas{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+main{width:min(1120px,92%);padding:54px 0}
+h1{text-align:center;font-size:clamp(44px,5vw,72px);letter-spacing:-.055em;margin:0;font-weight:500}
+nav{display:flex;width:fit-content;margin:26px auto 48px;border:1px solid #ffffff55;border-radius:40px;padding:4px;background:#101113}
+button,a{color:white;font:500 15px 'Helvetica Neue',Arial,sans-serif;background:none;border:0;border-radius:40px;padding:11px 22px;cursor:pointer;transition:.2s;text-decoration:none}
+button:hover{background:#ffffff20}
+button[aria-pressed=true],a:hover{background:white;color:black}
+button span{color:var(--lime);margin-left:5px}
+[aria-pressed=true] span{color:#386000}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap)}
+article{padding:clamp(20px,2.3vw,34px);border:1px solid var(--line);border-radius:24px;background:#07080988;display:flex;flex-direction:column}
+article{min-width:0;overflow-wrap:anywhere}mark{flex:none}header{gap:6px;flex-wrap:wrap;display:flex;align-items:center;justify-content:space-between}
+mark{border-radius:24px;padding:7px 13px;background:white;color:#090909;font-size:14px;font-weight:500}
+.hot mark,.hot a{background:var(--lime);color:#090909;border-color:transparent}
+.hot a:hover{background:white}
+h2{font-size:32px;letter-spacing:-.04em;font-weight:500;margin:0 0 7px}
+p{margin:0;color:var(--muted);line-height:1.4;min-height:2.8em}
+.price{display:flex;gap:10px;align-items:baseline;font-size:clamp(36px,3.6vw,52px);letter-spacing:-.05em;font-weight:500}
+small,s{font-size:16px;letter-spacing:0;color:var(--muted);font-weight:400}
+.old{height:24px;margin-top:16px;color:var(--lime);font-size:14px}
+s{margin-right:10px}
+ul{border-top:1px solid #ffffff45;margin:24px 0 32px;padding:22px 0 0;list-style:none;display:grid;gap:14px}
+li:before{content:'✓';margin-right:12px;color:var(--lime)}
+a{margin-top:auto;border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:15px 21px;font-size:16px}
+a:after{content:'↗';font-size:21px;line-height:1}
+dialog{background:#151617;border:1px solid #888;border-radius:20px;padding:28px}
+dialog::backdrop{background:#000a}
+dialog button{border:1px solid white}
+@media(max-width:870px){section{grid-template-columns:1fr}main{max-width:440px;padding:36px 0}nav{margin-bottom:30px}article{padding:26px}p{min-height:0}}
+</style>
+<canvas aria-hidden="true"></canvas>
+<main><h1>Выберите тариф</h1>
+<nav aria-label="Период оплаты"><button aria-pressed="true">На месяц</button><button aria-pressed="false">На год <span>−20%</span></button></nav>
+<section aria-live="polite">Загрузка тарифов…</section></main>
+<dialog><strong></strong><p>Ссылка для подключения пока не указана.</p><form method="dialog"><button>Закрыть</button></form></dialog>
+<script>
+const source='https://docs.google.com/spreadsheets/d/e/2PACX-1vS0L-2rJYH4qQigJy980abDibKyNStxewJazHF1vlDZHVsoSEgq_hCGfKK2nFBIFFk6_ATUVzQdKHr9/pub?gid=0&single=true&output=csv';
+const money=n=>n.toLocaleString('ru-RU')+' ₽',dialog=document.querySelector('dialog'),buttons=document.querySelectorAll('nav button'),section=document.querySelector('section');
+let plans=[],year=0,last='';
+function parse(csv){
+ const rows=[];let row=[],field='',quoted=false;
+ for(let i=0;i<csv.length;i++){
+  const c=csv[i];
+  if(c==='"'){if(quoted&&csv[i+1]==='"'){field+='"';i++}else quoted=!quoted}
+  else if(!quoted&&(c===','||c==='\n')){row.push(field.trim());field='';if(c==='\n'){rows.push(row);row=[]}}
+  else field+=c;
+ }
+ row.push(field.trim());rows.push(row);
+ if(quoted||rows.shift()[0]!=='ID')throw Error('format');
+ const yes=v=>/^(да|true|1|истина)$/i.test(v);
+ const num=v=>Number(v.replace(/[\s₽%]/g,'').replace(',','.'));
+ return rows.filter(r=>r[0]).map(r=>{
+ const [id,title,desc,monthly,previous,badge,f,g,h,button,url,show,order,accent,annual]=r;
+ const price=num(monthly),old=num(previous),discount=num(annual);
+ if(!title||!monthly||![price,old,discount].every(n=>Number.isFinite(n)&&n>=0)||discount>100)throw Error('data');
+ return {id,title,desc,price,old,badge,features:[f,g,h].filter(Boolean),button,url,visible:yes(show),order:Number(order)||0,hot:yes(accent),discount}
+ }).filter(p=>p.visible).sort((a,b)=>a.order-b.order);
+}
+function add(parent,tag,value='',cls=''){
+ const el=document.createElement(tag);el.textContent=value;el.className=cls;parent.append(el);return el
+}
+function render(){
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===year));
+ buttons[1].querySelector('span').textContent=plans.length&&plans[0].discount&&plans.every(p=>p.discount===plans[0].discount)?'−'+plans[0].discount+'%':'';
+ section.replaceChildren();
+ if(!plans.length)add(section,'p','Сейчас нет доступных тарифов');
+ for(const p of plans){
+ const card=add(section,'article','',p.hot?'hot':'');
+ const header=add(card,'header');add(header,'h2',p.title);if(p.badge)add(header,'mark',p.badge);
+ add(card,'p',p.desc);
+ const price=year?Math.round(p.price*12*(1-p.discount/100)):p.price,old=year?p.price*12:p.old;
+ const before=add(card,'div','','old');
+ if(old>price){add(before,'s',money(old));before.append('−'+Math.round(100*(1-price/old))+'%')}
+ add(add(card,'div',money(price),'price'),'small',year?'/ год':'/ мес.');
+ const ul=add(card,'ul');p.features.forEach(f=>add(ul,'li',f));
+ const a=add(card,'a',p.button||'Выбрать тариф');a.href='#';
+ try{const link=new URL(p.url);if(link.protocol==='https:')a.href=link.href}catch{}
+ if(a.getAttribute('href')==='#')a.onclick=e=>{e.preventDefault();dialog.querySelector('strong').textContent=p.title+' · '+money(price);dialog.showModal()};
+ }
+}
+buttons.forEach((b,i)=>b.onclick=()=>{year=i;render()});
+function update(raw){
+ if(raw===last)return;
+ plans=parse(raw);last=raw;render();
+}
+const cache='tarifs-v1';
+try{update(localStorage.getItem(cache)||'')}catch{}
+let busy=false;
+async function sync(){
+ if(busy||document.hidden)return;
+ busy=true;
+ try{
+ const res=await fetch(source,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
+ if(!res.ok)throw Error('network');
+ const raw=await res.text();update(raw);
+ section.dataset.source='google';
+ try{localStorage.setItem(cache,raw)}catch{}
+ }catch{if(!last)section.textContent='Не удалось загрузить тарифы. Повторим через минуту.'}
+ finally{busy=false}
+}
+sync();setInterval(sync,60000);document.addEventListener('visibilitychange',sync);
+const c=document.querySelector('canvas'),ctx=c.getContext('2d'),reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let w,h,frameTime=-100;
+const dots=Array.from({length:24000},()=>[Math.random(),Math.random(),Math.random(),Math.random()]);
+function resize(){w=innerWidth;h=innerHeight;const d=Math.min(devicePixelRatio,2);c.width=w*d;c.height=h*d;ctx.scale(d,d);draw(0)}
+function draw(t){
+ctx.clearRect(0,0,w,h);ctx.fillStyle='white';
+for(let i=0;i<Math.min(24000,w*18);i++){
+const [a,b,r,k]=dots[i],x=(a+t*(.009+.008*r))%1,u=b-.5;
+const y=i<1200?(b+t*.012)%1:.69+.24*Math.sin(6.9*x-1.8+t*.29+u*1.6)+.13*Math.sin(11*x+t*.21+u*3)+u*.18+(k-.5)*(.03+.65*r**6);
+ctx.globalAlpha=.12+.8*k*k;const size=.5+1.2*r+2*r**45;
+ctx.fillRect(x*w,y*h,size,size)
+}}
+function tick(ms){if(!reduce.matches&&!document.hidden&&ms-frameTime>33){draw(ms/1000);frameTime=ms}requestAnimationFrame(tick)}
+onresize=resize;resize();requestAnimationFrame(tick)
+</script></html>
