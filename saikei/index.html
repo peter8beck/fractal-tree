@@ -437,7 +437,7 @@ water.material.onBeforeCompile=sh=>{
 }
 
 let mode=2,lakeMode=true,waterY=-1.23
-let seed=1743
+let seed
 const yaw=-Math.PI/4,pitch=Math.PI/6
 const defaults={sea:55,cave:0,trees:76,shrubs:69,sizeTree:155,patches:64,pine:62,dip:65,scatter:9,strike:62,density:51,steps:68,level:52,basin:56,shore:44,steep:78,branch:46,breadth:42,contrast:34,frequency:48,meander:62,depth:67,peak:100,mass:100,debris:65,valley:60,height:100,split:55,wear:38,intensity:75,softness:32,brush:90,outline:70},p={...defaults}
 let minutes=720
@@ -1127,11 +1127,29 @@ function applySeed(id){
  Object.assign(p,preset.params)
  generate()
 }
-next.onclick=()=>{
- let id
- do{id=1000+Math.floor(Math.random()*9000)}while(id===seed)
- applySeed(id)
+const historyKey='saikei.seeds.v1'
+let usedSeeds=new Set()
+try{
+ const saved=JSON.parse(sessionStorage.getItem(historyKey))
+ if(Array.isArray(saved))usedSeeds=new Set(saved.filter(id=>Number.isInteger(id)&&id>=1000&&id<=9999))
+}catch{}
+function randomSeed(){
+ const pool=[]
+ for(let id=1000;id<=9999;id++)if(!usedSeeds.has(id)&&id!==seed)pool.push(id)
+ if(!pool.length){
+  const previous=seed??Array.from(usedSeeds).pop()
+  usedSeeds.clear()
+  for(let id=1000;id<=9999;id++)if(id!==previous)pool.push(id)
+ }
+ const word=new Uint32Array(1)
+ const limit=4294967296-4294967296%pool.length
+ do{crypto.getRandomValues(word)}while(word[0]>=limit)
+ const id=pool[word[0]%pool.length]
+ usedSeeds.add(id)
+ try{sessionStorage.setItem(historyKey,JSON.stringify([...usedSeeds]))}catch{}
+ return id
 }
+next.onclick=()=>applySeed(randomSeed())
 main.tabIndex=0
 main.setAttribute('aria-label','Ландшафт. Поворот стрелками')
 let dragId=null,lastX=0
@@ -1176,5 +1194,5 @@ function refreshClock(){
 document.addEventListener('visibilitychange',refreshClock)
 window.addEventListener('pageshow',refreshClock)
 syncClock()
-applySeed(seed)
+applySeed(randomSeed())
 </script></html>
