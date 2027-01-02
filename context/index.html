@@ -21,7 +21,7 @@ main{padding-top:68px}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const categories={noun:["Существительное","#88b7ea"],verb:["Глагол","#f3a589"],adjective:["Прилагательное","#a9d49a"],adverb:["Наречие","#cab0e9"],service:["Служебное слово","#f0d280"],name:["Имя / название","#84c8be"],number:["Число","#e5a9cd"],punct:["Пунктуация","#7e8985"],unknown:["Не определено","#deded4"]};
+const categories={noun:["Существительное","#88b7ea"],verb:["Глагол","#f3a589"],adjective:["Прилагательное","#a9d49a"],adverb:["Наречие","#cab0e9"],service:["Служебное слово","#f0d280"],name:["Имя / название","#84c8be"],number:["Число","#e5a9cd"],punct:["Пунктуация","#7e8985"],unknown:["Не определено","#161616"]};
 const dictionaries={
  service:"в на за из к по под от над до у о об для при про с со и или а но да не ни ли же бы что как если то это the a an and or but of in on at for to with by from as is are was were be been this that it he she we they",
  noun:"погода новости прогноз курс доллар рубль евро матч футбол хоккей игра чемпионат сериал фильм кино музыка концерт концертный снег дождь зима лето весна осень день год месяц неделя сегодня результаты расписание билеты цена магазин карта карты город аэропорт поезд спорт выборы финал команда праздник новый год weather news forecast match football hockey basketball game games film movie films tv show music concert snow rain winter summer day year month schedule results tickets price city airport team holiday finals final election elections stock stocks market markets league",
@@ -259,6 +259,7 @@ function addToken(word,geo){
  const text=typeof word==="string"?word:word.text;
  const el=document.createElement("span"),tag=typeof word==="string"?classify(text,geo):word.tag;
  el.className="token";el.textContent=text;el.style.background=categories[tag][1];
+ if(tag==="unknown")el.style.color="#deded4";
  el.setAttribute("aria-label",text+": "+categories[tag][0]);
  tokens.push({text,geo,el});target.insertBefore(el,minus);reserveMetadata();
  // Reserve the last control, then fill until the next word would overflow.
